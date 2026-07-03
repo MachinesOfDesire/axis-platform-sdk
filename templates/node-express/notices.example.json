@@ -10,9 +10,9 @@
       "cta": "Join the waitlist"
     },
     {
-      "id": "sdk-0-4",
+      "id": "sdk-0-3-1",
       "severity": "update",
-      "title": "axis-platform-sdk v0.4 is available",
+      "title": "axis-platform-sdk v0.3.1 is available",
       "body": "Recommended upgrade.",
       "url": "https://github.com/MachinesOfDesire/axis-platform-sdk/releases",
       "cta": "Release notes"
