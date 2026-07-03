@@ -1,0 +1,29 @@
+{
+  "_comment": "Host this JSON somewhere public (e.g. https://axisprime.ai/notices.json) and point AXIS_NOTICES_URL at it. Edit it to broadcast to every self-hosted console — no redeploy. Severities: info | update | critical. 'critical' banners cannot be dismissed. When the cloud waitlist closes, change or remove the waitlist notice here.",
+  "notices": [
+    {
+      "id": "cloud-waitlist",
+      "severity": "info",
+      "title": "Hosted cloud console (alpha, Q3 2026)",
+      "body": "One console across all your platforms, independent audit-grade retention, team access.",
+      "url": "https://axisprime.ai/owyhee",
+      "cta": "Join the waitlist"
+    },
+    {
+      "id": "sdk-0-3-1",
+      "severity": "update",
+      "title": "axis-platform-sdk v0.3.1 is available",
+      "body": "Recommended upgrade.",
+      "url": "https://github.com/MachinesOfDesire/axis-platform-sdk/releases",
+      "cta": "Release notes"
+    },
+    {
+      "id": "advisory-2026-07-01",
+      "severity": "critical",
+      "title": "Security advisory",
+      "body": "Rotate operator keys minted before 2026-06-01.",
+      "url": "https://axisprime.ai/advisories",
+      "cta": "Details"
+    }
+  ]
+}

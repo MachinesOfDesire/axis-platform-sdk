@@ -1,6 +1,6 @@
 {
   "name": "axis-platform-sdk",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Platform-side SDK for the AXIS protocol. The verifier/'bouncer' side: when an AXIS agent shows up at your platform, verify its identity + delegation + scope and decide whether to accept, scope, or boot it. Zero runtime dependencies; runs in Node 20+, Cloudflare Workers, and modern browsers.",
   "type": "module",
   "main": "src/index.js",
@@ -16,7 +16,8 @@
     "./reportback": { "types": "./src/reportback.d.ts", "default": "./src/reportback.js" }
   },
   "scripts": {
-    "test": "node --test test/scope.test.js test/verify.test.js test/authorizer.test.js test/ledger.test.js test/blocklist.test.js test/reportback.test.js test/express.test.js"
+    "test": "node --test test/scope.test.js test/verify.test.js test/authorizer.test.js test/ledger.test.js test/blocklist.test.js test/reportback.test.js test/express.test.js",
+    "prepack": "node -e \"require('fs').rmSync('templates/node-express/node_modules',{recursive:true,force:true})\""
   },
   "keywords": [
     "axis",

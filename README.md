@@ -58,7 +58,7 @@ platform makes **one outbound HTTPS call** and gets back a trustworthy verdict.
 - **Apache-2.0.** Use it, fork it, ship it.
 
 Self-host is the whole product today. A cloud-hosted version — a hosted console,
-durable arrival history, and a richer policy engine — is in alpha testing, planned
+an aggregated arrival history across your platforms, and a richer policy engine — is in alpha testing, planned
 for release in Q3 2026, for teams who'd rather not run it themselves. You will
 never need it to run the self-host path. See [Self-host today / cloud-hosted in
 alpha](#self-host-today--cloud-hosted-in-alpha).
@@ -134,7 +134,7 @@ teams who'd rather not host the console and the state themselves.
 | --- | --- | --- |
 | Identity verification | ✅ full (against the public registry) | same engine |
 | Scope / tier / operator policy | ✅ `SwitchAuthorizer` (on/off gates) | + granular relationship/attribute rules |
-| Arrivals + blocklist | ✅ your store (in-memory default; D1/SQLite/Postgres adapter) | hosted, durable, multi-tenant |
+| Arrivals + blocklist | ✅ your store (in-memory default; D1/SQLite/Postgres adapter) | hosted, aggregated, multi-tenant |
 | Admin console | ✅ a reference HTML page you own | a hosted console |
 | Cost / setup | free, nothing to run | a hosted product (alpha) |
 
@@ -143,7 +143,36 @@ The SDK is designed as the **port**; the cloud-hosted version is built as an
 shapes. That's a deliberate design choice so that when the cloud version ships,
 moving to it is a lift, not a rewrite — and you are never forced up.
 
+**Switching is a config flip, not a migration.** Set `AXIS_CLOUD_URL` and the
+reference bouncer mirrors each arrival to your hosted cloud console
+(fire-and-forget, best-effort — it never affects your local decision). Unset (the
+default) keeps everything self-hosted; nothing leaves your box.
+
+**Product news, "update available" nudges, and security advisories** show in the admin
+console via a **notices feed** (`AXIS_NOTICES_URL`) — including the cloud waitlist *while
+it's open*. You broadcast to every self-hosted deployment by editing one public JSON file
+(see [`templates/node-express/notices.example.json`](templates/node-express/notices.example.json))
+— no redeploy, and the waitlist notice simply changes or disappears when cloud launches.
+
 ---
+
+## Telemetry & privacy
+
+The reference bouncer makes a small, fixed set of outbound calls, and **none of them
+send your content, your users, or your arrival/decision records** — those live only in
+your store, on your infrastructure:
+
+1. **Identity verification** to the public registry (`registry.axisprime.ai`) on each
+   arrival — inherent to verifying against a public registry (the operator sees the
+   token + your audience + a timestamp, the way a CA or DNS resolver sees lookups).
+2. **A notices feed** (`AXIS_NOTICES_URL`, a public JSON) fetched for the admin console —
+   product news, "update available" nudges, and security advisories. It's a one-way *read*
+   of a public file (like an update check); nothing about your deployment is sent. Set it
+   to `''` to disable.
+3. **Optional cloud mirror** — only if you set `AXIS_CLOUD_URL`, the arrivals you choose
+   to mirror go to your hosted console. **Off by default.**
+
+There is **no separate analytics**.
 
 ## Adoption tiers: start small, add as you need
 

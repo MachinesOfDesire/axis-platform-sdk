@@ -46,6 +46,28 @@ const PLATFORM_ID = process.env.AXIS_PLATFORM_ID || 'axis:demo-platform:door'; /
 const PORT = Number(process.env.PORT || 8787);
 // const REPUTATION_URL = process.env.AXIS_REPUTATION_URL; // OFF by default
 
+// Cloud on-ramp (optional). Set AXIS_CLOUD_URL to mirror arrivals to the hosted
+// cloud console when it launches (byte-compatible record shape) — a config flip,
+// not a migration. Unset (default) = fully self-hosted; nothing leaves your box.
+const CLOUD_URL = (process.env.AXIS_CLOUD_URL || '').replace(/\/$/, '');
+// Notices/news feed. Server-side fetched + shown in the admin console: product news,
+// "update available" nudges, security advisories, and the cloud waitlist *while it's open*.
+// Broadcast to every self-hosted deployment by editing one JSON file — no redeploy, and
+// the waitlist notice simply changes or disappears when cloud launches (not baked in).
+const NOTICES_URL = process.env.AXIS_NOTICES_URL || 'https://axisprime.ai/notices.json';
+
+// Fire-and-forget mirror of an arrival to the hosted cloud console. Best-effort;
+// never throws into the request path. Cloud is in alpha — this is just the seam.
+function mirrorToCloud(verdict, meta) {
+  try {
+    fetch(CLOUD_URL + '/arrivals', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ verdict, ...meta }),
+    }).catch(() => {});
+  } catch { /* ignore */ }
+}
+
 // The editable "Door policy": named gates, each on/off, with optional tier/scope.
 // Flip `enabled: false` and the gate closes with no code change.
 const door = new SwitchAuthorizer({
@@ -82,7 +104,10 @@ app.post('/comments', async (req, res) => {
   verdict = await blocklist.checkVerdict(verdict);
 
   // Log the arrival regardless of decision; a ledger hiccup never changes it.
-  await ledger.record(verdict, { audience: AUDIENCE, gate_id: 'content:comment', requested_action: 'post a comment' }).catch(() => {});
+  const arrivalMeta = { audience: AUDIENCE, gate_id: 'content:comment', requested_action: 'post a comment' };
+  await ledger.record(verdict, arrivalMeta).catch(() => {});
+  // Optional cloud mirror (off unless AXIS_CLOUD_URL is set) — the self-host→cloud on-ramp.
+  if (CLOUD_URL) mirrorToCloud(verdict, arrivalMeta);
 
   if (!verdict.accepted) {
     const status = verdict.code === 'no_token' ? 401 : 403;
@@ -135,6 +160,34 @@ app.post('/admin/boot', async (req, res) => {
   return res.status(400).json({ ok: false, error: 'provide agent_id or operator_id' });
 });
 
+// --- admin: suspend (reversible block) / restore a specific agent or operator ---
+// Unlike /admin/boot, suspend is a *reversible* local block with no reputation report
+// — a pause you can lift with /admin/restore. Per-agent suspend is a core, free control.
+app.post('/admin/suspend', async (req, res) => {
+  const reason = req.body?.reason || 'suspended by platform admin';
+  if (req.body?.agent_id) { await blocklist.blockAgent(req.body.agent_id, reason); return res.json({ ok: true, suspended_agent: req.body.agent_id }); }
+  if (req.body?.operator_id) { await blocklist.blockOperator(req.body.operator_id, reason); return res.json({ ok: true, suspended_operator: req.body.operator_id }); }
+  return res.status(400).json({ ok: false, error: 'provide agent_id or operator_id' });
+});
+app.post('/admin/restore', async (req, res) => {
+  if (req.body?.agent_id) { await blocklist.unblockAgent(req.body.agent_id); return res.json({ ok: true, restored_agent: req.body.agent_id }); }
+  if (req.body?.operator_id) { await blocklist.unblockOperator(req.body.operator_id); return res.json({ ok: true, restored_operator: req.body.operator_id }); }
+  return res.status(400).json({ ok: false, error: 'provide agent_id or operator_id' });
+});
+
+// --- admin: notices feed (server-side fetch → no CORS; broadcast to every deploy) ---
+// Product news, "update available", security advisories, and the cloud waitlist while
+// it's open — all editable in one JSON file, no redeploy. Fails quiet if unreachable.
+app.get('/admin/notices', async (_req, res) => {
+  try {
+    const r = await fetch(NOTICES_URL, { signal: AbortSignal.timeout(4000) });
+    const d = await r.json();
+    res.json({ notices: Array.isArray(d?.notices) ? d.notices : [] });
+  } catch {
+    res.json({ notices: [] });
+  }
+});
+
 // --- admin: tiny HTML console ----------------------------------------------
 app.get('/admin', (_req, res) => res.type('html').send(ADMIN_HTML));
 
@@ -154,9 +207,14 @@ const ADMIN_HTML = `<!doctype html><meta charset=utf-8>
  th,td{border:1px solid #ccc;padding:.35rem .5rem;text-align:left;font-size:13px}
  .denied,.booted{color:#b00} .auto_allow,.approved{color:#070} .held{color:#a60}
  button{cursor:pointer} code{background:#f3f3f3;padding:0 .25rem}
+ .notice{padding:.5rem .75rem;border-radius:4px;margin:.4rem 0;border:1px solid}
+ .notice.info{background:#eef2ff;border-color:#cdd6f4} .notice.update{background:#fff7e6;border-color:#f0d089}
+ .notice.critical{background:#fdecec;border-color:#e2a2a2;font-weight:600}
+ .notice .x{float:right;cursor:pointer;color:#888;border:0;background:0;font-size:1rem}
 </style>
 <h1>AXIS bouncer — arrivals</h1>
 <p>Who showed up at <code>${AUDIENCE}</code>. Click <b>boot</b> to block + report an agent.</p>
+<div id=notices></div>
 <table id=t><thead><tr><th>when</th><th>agent</th><th>operator</th><th>scope</th><th>decision</th><th></th></tr></thead><tbody></tbody></table>
 <script>
 async function load(){
@@ -169,14 +227,31 @@ async function load(){
   tr.innerHTML='<td>'+when+'</td><td>'+name+'<code>'+(a.agent_id||'?')+'</code></td>'+
     '<td><code>'+(a.operator_id||'?')+'</code></td><td>'+(a.effective_scope||[]).join(', ')+'</td>'+
     '<td class="'+a.decision+'">'+a.decision+'</td>'+
-    '<td>'+(a.agent_id?'<button data-a="'+a.agent_id+'">boot</button>':'')+'</td>';
+    '<td>'+(a.agent_id?'<button data-suspend="'+a.agent_id+'">suspend</button> <button data-restore="'+a.agent_id+'">restore</button> <button data-boot="'+a.agent_id+'">boot</button>':'')+'</td>';
   tb.appendChild(tr);
  }
- tb.querySelectorAll('button').forEach(b=>b.onclick=async()=>{
-  await fetch('/admin/boot',{method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({agent_id:b.dataset.a,reason:'booted from console',category:'abuse'})});
-  load();
- });
+ const act=(path,agent)=>fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agent_id:agent,reason:'from console',category:'abuse'})}).then(load);
+ tb.querySelectorAll('[data-suspend]').forEach(b=>b.onclick=()=>act('/admin/suspend',b.dataset.suspend));
+ tb.querySelectorAll('[data-restore]').forEach(b=>b.onclick=()=>act('/admin/restore',b.dataset.restore));
+ tb.querySelectorAll('[data-boot]').forEach(b=>b.onclick=()=>act('/admin/boot',b.dataset.boot));
 }
 load();
+// Notices/news feed: product news, update nudges, security advisories, cloud waitlist.
+async function renderNotices(){
+ let notices=[];
+ try{ notices=(await (await fetch('/admin/notices')).json()).notices||[]; }catch{ return; }
+ const box=document.getElementById('notices'); box.innerHTML='';
+ const seen=JSON.parse(localStorage.getItem('axis_dismissed')||'[]');
+ for(const n of notices){
+  const sev=['info','update','critical'].includes(n.severity)?n.severity:'info';
+  if(sev!=='critical' && n.id && seen.includes(n.id)) continue; // only non-critical are dismissible
+  const el=document.createElement('div'); el.className='notice '+sev;
+  const cta=n.url?' <a href="'+n.url+'" target=_blank rel=noopener>'+(n.cta||'Learn more')+' &rarr;</a>':'';
+  const x=(sev!=='critical'&&n.id)?'<button class=x title=dismiss>&times;</button>':'';
+  el.innerHTML=x+'<b>'+(n.title||'')+'</b>'+(n.body?' — '+n.body:'')+cta;
+  const btn=el.querySelector('.x'); if(btn) btn.onclick=()=>{ seen.push(n.id); localStorage.setItem('axis_dismissed',JSON.stringify(seen)); el.remove(); };
+  box.appendChild(el);
+ }
+}
+renderNotices();
 </script>`;
