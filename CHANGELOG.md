@@ -2,6 +2,25 @@
 
 All notable changes to `axis-platform-sdk`.
 
+## [0.3.1] — Unreleased
+
+Reference-template + docs pass (engine unchanged; no `src/` change).
+
+### Added — reference bouncer template
+- **Notices feed** — the reference `templates/node-express` admin console fetches a
+  public notices JSON (`AXIS_NOTICES_URL`, server-side so no CORS) and shows product
+  news, update nudges, and security advisories. Broadcast to every self-hosted
+  deployment by editing one file (`notices.example.json`); fails quiet.
+- **Per-agent suspend / restore** — `/admin/suspend` + `/admin/restore` reversible
+  blocks (distinct from `boot`, which reports to reputation), with console buttons.
+- **Cloud-mirror seam** — optional `AXIS_CLOUD_URL` fire-and-forget mirror of arrivals
+  to a hosted console. Off by default; nothing leaves the box unless set.
+
+### Changed — positioning copy
+- The cloud tier is described as **aggregated + independent audit-grade retention**,
+  not "durable history" (the free self-hosted log is already durable). Shipped
+  code/docs use generic "cloud console" naming; the brand stays on marketing surfaces.
+
 ## [0.3.0] — Unreleased
 
 Productization pass: repackages the published SDK as a free, drop-in **product
