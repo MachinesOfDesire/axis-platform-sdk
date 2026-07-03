@@ -21,7 +21,7 @@ Reference-template + docs pass (engine unchanged; no `src/` change).
   not "durable history" (the free self-hosted log is already durable). Shipped
   code/docs use generic "cloud console" naming; the brand stays on marketing surfaces.
 
-## [0.3.0] — Unreleased
+## [0.3.0] — 2026-06-30
 
 Productization pass: repackages the published SDK as a free, drop-in **product
 for platforms** — the platform-side equivalent of the AXIS Prime MCP's tester
