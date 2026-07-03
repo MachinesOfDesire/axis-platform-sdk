@@ -2,7 +2,7 @@
  * Toy "bouncer" platform — the backend for the full-loop demo.
  *
  * A pretend comments service that only accepts AXIS-verified agents holding
- * `comments:write`. It gates with a SwitchAuthorizer driven by a `door` policy
+ * `content:comment`. It gates with a SwitchAuthorizer driven by a `door` policy
  * object — which is exactly what a door-policy screen in the cloud-hosted console
  * edits and saves. Flip `enabled` to false and the gate closes with no code change.
  *
@@ -17,9 +17,9 @@ const door = new SwitchAuthorizer({
   audience: AUDIENCE,
   defaultAllow: false,
   gates: {
-    'comments:write': {
+    'content:comment': {
       enabled: true,
-      requireScopes: ['comments:write'],
+      requireScopes: ['content:comment'],
       // minTier: 'domain',           // require domain-verified+ to comment
       // blockedOperators: ['axis:spammer:operator'],
     },
@@ -32,7 +32,7 @@ export default {
 
     // The gated action. The bouncer verifies + applies the door policy.
     if (url.pathname === '/comment' && request.method === 'POST') {
-      const verdict = await door.gate('comments:write')(request);
+      const verdict = await door.gate('content:comment')(request);
       if (!verdict.accepted) return denialResponse(verdict); // 401/403 + reason
 
       const body = await request.json().catch(() => ({}));
@@ -51,7 +51,7 @@ export default {
         axis_version: '0.3',
         platform_id: AUDIENCE,
         audience: AUDIENCE,
-        access_policy: { minimum_verification_level: 'email', required_scopes: ['comments:write'], allow_unverified: false },
+        access_policy: { minimum_verification_level: 'email', required_scopes: ['content:comment'], allow_unverified: false },
       });
     }
 

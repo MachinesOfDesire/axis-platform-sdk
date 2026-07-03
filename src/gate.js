@@ -6,7 +6,7 @@
  *
  *   import { aitGate, denialResponse } from 'axis-platform-sdk';
  *
- *   const gate = aitGate({ audience: 'comments.mysite.com', requireScopes: ['comments:write'] });
+ *   const gate = aitGate({ audience: 'comments.mysite.com', requireScopes: ['content:comment'] });
  *
  *   export default {
  *     async fetch(request) {
