@@ -38,10 +38,10 @@ const deny = (reason, code, extra = {}) => ({ accepted: false, reason, code, ...
  *   defaultAllow: false,               // posture for a gateId with no policy
  *   blockedOperators: [],              // global blocklist, applied to all gates
  *   gates: {
- *     'comments:write': {
+ *     'content:comment': {
  *       enabled: true,
  *       minTier: 'domain',             // optional
- *       requireScopes: ['comments:write'], // optional
+ *       requireScopes: ['content:comment'], // optional
  *       blockedOperators: [],          // optional, gate-specific
  *       approvedOperators: null        // optional allowlist
  *     }

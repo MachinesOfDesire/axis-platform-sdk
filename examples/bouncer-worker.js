@@ -36,7 +36,7 @@ const PLATFORM_ID = 'axis:demo-platform:door'; // this platform's AXIS id, the a
 const door = new SwitchAuthorizer({
   audience: AUDIENCE,
   defaultAllow: false,
-  gates: { 'comments:write': { enabled: true, requireScopes: ['comments:write'] } },
+  gates: { 'content:comment': { enabled: true, requireScopes: ['content:comment'] } },
 });
 
 // Stateful stores (in-memory reference; swap in D1/KV/Postgres in production).
@@ -51,7 +51,7 @@ export default {
     if (url.pathname === '/comment' && request.method === 'POST') {
       // Inject runtime operator-blocks into the policy, then verify.
       const dynBlocked = await blocklist.blockedOperatorIds();
-      const base = door.optsForGate('comments:write');
+      const base = door.optsForGate('content:comment');
       let verdict = await verifyAgent(extractToken(request), {
         ...base,
         blockedOperators: [...(base.blockedOperators || []), ...dynBlocked],
