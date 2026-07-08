@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { axisGate, extractToken } from '../src/express.js';
 
-const AUD = 'comments.mysite.com';
+const AUD = 'comments.example.com';
 
 function b64url(obj) {
   return Buffer.from(JSON.stringify(obj)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -65,6 +65,16 @@ test('audience mismatch -> 403 (token addressed elsewhere)', async () => {
   assert.equal(nexted, false);
   assert.equal(res._status, 403);
   assert.equal(req.axis.code, 'audience_mismatch');
+});
+
+test('registry unreachable -> 503 (retryable), next not called, fails closed', async () => {
+  const throwingFetch = async () => { throw new Error('ECONNREFUSED'); };
+  const req = mockReq({ headers: { authorization: `Bearer ${fakeAit()}` } }); const res = mockRes(); let nexted = false;
+  await axisGate({ audience: AUD, requireScopes: ['content:comment'], fetchImpl: throwingFetch })(req, res, () => { nexted = true; });
+  assert.equal(nexted, false);
+  assert.equal(res._status, 503);
+  assert.equal(req.axis.accepted, false);
+  assert.equal(req.axis.code, 'registry_error');
 });
 
 test('bare Node response (no res.json) still gets a JSON denial', async () => {

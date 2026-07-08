@@ -2,8 +2,9 @@
  * smoke.js — proves the drop-in actually gates, no real agent required.
  *
  * Boots a throwaway Express app using the real `axisGate` middleware from
- * `axis-platform-sdk/express`, then checks the two deny paths against the live
- * registry:
+ * `axis-platform-sdk/express`, then checks the two deny paths. Both are resolved
+ * locally by the gate (no network, no live registry needed): a missing token and
+ * a malformed AIT are both rejected before any registry call.
  *   - no AIT          -> 401 no_token
  *   - an invalid AIT  -> 403 (bounced)
  *

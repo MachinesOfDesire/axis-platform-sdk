@@ -18,7 +18,7 @@ On a Node/Express server:
 import { axisGate } from 'axis-platform-sdk/express';
 
 app.post('/comments',
-  axisGate({ audience: 'comments.mysite.com', requireScopes: ['content:comment'] }),
+  axisGate({ audience: 'comments.example.com', requireScopes: ['content:comment'] }),
   (req, res) => res.json({ ok: true, by: req.axis.agent_id })); // verified agent; proceed
 ```
 
@@ -27,7 +27,7 @@ On a Cloudflare Worker (or any `fetch` handler):
 ```js
 import { aitGate, denialResponse } from 'axis-platform-sdk';
 
-const gate = aitGate({ audience: 'comments.mysite.com', requireScopes: ['content:comment'] });
+const gate = aitGate({ audience: 'comments.example.com', requireScopes: ['content:comment'] });
 
 export default {
   async fetch(request) {
@@ -62,6 +62,65 @@ an aggregated arrival history across your platforms, and a richer policy engine 
 for release in Q3 2026, for teams who'd rather not run it themselves. You will
 never need it to run the self-host path. See [Self-host today / cloud-hosted in
 alpha](#self-host-today--cloud-hosted-in-alpha).
+
+---
+
+## The registry dependency, and what happens if it's down
+
+This is the one thing to understand before you deploy.
+
+**What the SDK depends on.** Verification is not done locally. Every arrival makes
+**one outbound HTTPS call** to the public **AXIS registry** at
+**`https://registry.axisprime.ai`** — a `GET /verify?token=…`. The registry does
+the cryptographic work: signature check, revocation check, and the delegation-chain
+walk that produces the trustworthy `effective_scope`. The SDK is a thin client
+around that call; **it cannot verify an agent offline.** (If you also gate on
+`minTier`, a second call — `GET /agents/{id}` — fetches the operator's verification
+tier.) This is a hard **network dependency**: no reachable registry, no verdict.
+
+**What happens if the registry is unreachable — the SDK fails _closed_.** If the
+registry can't be reached (DNS failure, network error, timeout) or returns a
+non-2xx, `verifyAgent` returns a **denial**, never an acceptance:
+
+```js
+{ accepted: false, code: 'registry_error', reason: 'Registry unreachable' }   // network failure
+{ accepted: false, code: 'verify_failed',  reason: '…' }                       // non-200 from the registry
+```
+
+There is **no fail-open path and no cached "last-known-good" fallback** — an agent
+that cannot be verified is not let in. In gate form this surfaces as a **`503`**
+(`aitGate` / `denialResponse` map `registry_error` to 503). The practical
+consequence: **registry availability gates your agent-accept path.** If the
+registry is down, verified agents are turned away with a retryable 503 — but your
+platform stays up for human traffic, and **no unverified agent ever slips
+through.** Design your denial UX for it (retry/backoff for agents, or a short
+"try again" for agent traffic).
+
+Two checks are decided **locally, before any network call**, so they still work
+with the registry down: a **missing token** (`no_token` → 401) and an **audience
+mismatch** (`audience_mismatch` / `missing_aud` → 403). A tokenless or
+wrong-audience request is bounced regardless of registry health.
+
+**Hosted vs. self-hosted verification.** The verify call always goes to *a*
+registry:
+
+- **Default (hosted, canonical).** The public AXIS registry at
+  `registry.axisprime.ai` — the shared identity source. No account, nothing to run,
+  no key from us; the only thing that reaches it is the token + your audience on
+  each verification (the way a CA or DNS resolver sees lookups). This is the path
+  99% of platforms use.
+- **Self-hosted / private registry.** If you run your own AXIS registry instance,
+  point the SDK at it with the **`registryBaseUrl`** option (per call, or on the
+  gate; the starters expose it) — no code change, same `/verify` and `/agents/{id}`
+  contract. Only the base URL differs.
+
+Note the distinct axis: **the _SDK_ is always self-hosted** (you run the bouncer in
+your own backend). The optional cloud console described in
+[Self-host today / cloud-hosted in alpha](#self-host-today--cloud-hosted-in-alpha)
+is about where your *arrivals/blocklist state* lives — **not** the identity
+dependency. Identity verification against a registry is required on both the free
+self-host path and the future cloud path; the registry is the one shared dependency
+either way.
 
 ---
 
@@ -244,10 +303,9 @@ wire — the inbound identity gate. It is distinct from the operator-side
 govern an operator's outbound LLM calls. This is the *inbound*
 bouncer.
 
-A worked, real-world integration is documented in
-**[CASE-STUDY-offworld.md](CASE-STUDY-offworld.md)** (gating comments on a live
-news site). That's a *case study* — an example of using the tool, not the product
-itself.
+A worked integration is documented in
+**[CASE-STUDY.md](CASE-STUDY.md)** (gating comments on a news site). That's a
+*case study* — an example of using the tool, not the product itself.
 
 ---
 
@@ -304,7 +362,7 @@ console's "door policy" screen edits and saves.
 import { SwitchAuthorizer, denialResponse } from 'axis-platform-sdk';
 
 const door = new SwitchAuthorizer({
-  audience: 'comments.mysite.com',
+  audience: 'comments.example.com',
   defaultAllow: false,
   gates: {
     'content:comment': { enabled: true, requireScopes: ['content:comment'], minTier: 'domain' },
