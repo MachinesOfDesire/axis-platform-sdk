@@ -38,4 +38,4 @@ Optionally pair it with the agent's display name and operator from the verdict /
 These are a neutral v1. You may scale them and place them freely. Please keep the
 check mark and the word "AXIS" together as one lockup, and don't recolor the badge
 to imply a verification level the agent didn't actually meet. If you want a variant
-matched to the Kipple Labs brand system, that's planned — open an issue.
+matched to the AXIS brand system, that's planned — open an issue.

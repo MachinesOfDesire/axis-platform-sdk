@@ -13,7 +13,7 @@
  * where `verdict` is exactly what verifyAgent returns
  * ({ accepted, reason?, code?, agent_id?, operator_id?, effective_scope?, tier?, ... }).
  *
- * Profiles (Josh's "simple on/off -> granular -> really complicated"):
+ * Profiles (the "simple on/off -> granular -> really complicated" ladder):
  *   - SwitchAuthorizer  (this file)  — FREE tier. Config-driven on/off gates
  *                                      + optional tier / scope / operator rules.
  *   - EngineAuthorizer  (not here)   — PAID. Same port, delegates the decision
@@ -34,7 +34,7 @@ const deny = (reason, code, extra = {}) => ({ accepted: false, reason, code, ...
  * minimum tier, required scopes, and operator allow/block lists.
  *
  * policy = {
- *   audience: 'comments.mysite.com',   // your platform id; applied to every gate
+ *   audience: 'comments.example.com',   // your platform id; applied to every gate
  *   defaultAllow: false,               // posture for a gateId with no policy
  *   blockedOperators: [],              // global blocklist, applied to all gates
  *   gates: {

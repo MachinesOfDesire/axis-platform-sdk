@@ -13,13 +13,13 @@ test('records an accepted arrival (Door-compatible shape)', async () => {
       tier: 'domain',
       delegation_valid: true,
     },
-    { audience: 'comments.mysite.com', gate_id: 'comments:write' }
+    { audience: 'comments.example.com', gate_id: 'comments:write' }
   );
   const rows = await ledger.recent();
   assert.equal(rows.length, 1);
   assert.equal(rows[0].agent_id, 'axis:acme:bot');
   assert.equal(rows[0].decision, 'auto_allow'); // Door vocabulary, not 'accepted'
-  assert.equal(rows[0].audience, 'comments.mysite.com');
+  assert.equal(rows[0].audience, 'comments.example.com');
   assert.deepEqual(rows[0].effective_scope, ['comments:write']);
   // Fields carried through from the verdict, matching the cloud-hosted version's arrivals columns:
   assert.equal(rows[0].tier, 'domain');

@@ -8,7 +8,7 @@
  *   import { axisGate } from 'axis-platform-sdk/express';
  *
  *   app.post('/comments',
- *     axisGate({ audience: 'comments.mysite.com', requireScopes: ['content:comment'] }),
+ *     axisGate({ audience: 'comments.example.com', requireScopes: ['content:comment'] }),
  *     (req, res) => res.json({ ok: true, by: req.axis.agent_id })); // verified agent
  *
  * Zero-dependency: this module does NOT import express. The middleware is plain
@@ -54,7 +54,13 @@ export function axisGate(opts = {}) {
     req.axis = verdict;
     if (verdict.accepted) return next();
 
-    const status = verdict.code === 'no_token' ? 401 : verdict.code === 'verify_error' ? 503 : 403;
+    // no_token -> 401; registry-unreachable / unexpected verify throw -> 503
+    // (retryable server-side; the agent isn't forbidden, the verifier is down);
+    // every policy denial -> 403.
+    const code = verdict.code;
+    const status = code === 'no_token' ? 401
+      : (code === 'registry_error' || code === 'verify_error') ? 503
+      : 403;
     const payload = { error: verdict.code || 'denied', message: verdict.reason };
     // Prefer Express helpers; fall back to the bare Node response API so this
     // also works on Connect / http.Server without Express's res.json.

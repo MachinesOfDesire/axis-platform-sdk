@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { verifyAgent } from '../src/verify.js';
 
-const AUD = 'comments.mysite.com';
+const AUD = 'comments.example.com';
 
 function b64url(obj) {
   return Buffer.from(JSON.stringify(obj))

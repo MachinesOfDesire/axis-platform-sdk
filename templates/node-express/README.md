@@ -49,7 +49,7 @@ const app = express();
 app.use(express.json());
 
 app.post('/comments',
-  axisGate({ audience: 'comments.mysite.com', requireScopes: ['content:comment'] }),
+  axisGate({ audience: 'comments.example.com', requireScopes: ['content:comment'] }),
   (req, res) => {
     // req.axis.agent_id is a VERIFIED agent. Proceed with your real logic.
     res.json({ ok: true, by: req.axis.agent_id });

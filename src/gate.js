@@ -6,7 +6,7 @@
  *
  *   import { aitGate, denialResponse } from 'axis-platform-sdk';
  *
- *   const gate = aitGate({ audience: 'comments.mysite.com', requireScopes: ['content:comment'] });
+ *   const gate = aitGate({ audience: 'comments.example.com', requireScopes: ['content:comment'] });
  *
  *   export default {
  *     async fetch(request) {
@@ -58,11 +58,18 @@ export function aitGate(opts = {}) {
 
 /**
  * Turn a denied verdict into an HTTP Response (403 by default). 401 when no
- * token was presented at all.
+ * token was presented at all; 503 when the registry could not be reached (a
+ * retryable server-side condition — the agent isn't forbidden, the verifier is
+ * down), so callers/agents can back off and retry rather than treat it as a
+ * hard rejection.
  */
 export function denialResponse(verdict, status) {
   const code = verdict && verdict.code;
-  const httpStatus = status || (code === 'no_token' ? 401 : 403);
+  const httpStatus = status || (
+    code === 'no_token' ? 401
+      : (code === 'registry_error' || code === 'verify_error') ? 503
+      : 403
+  );
   return new Response(
     JSON.stringify({ error: code || 'denied', message: verdict ? verdict.reason : 'Denied' }),
     { status: httpStatus, headers: { 'Content-Type': 'application/json' } }

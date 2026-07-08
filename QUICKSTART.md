@@ -29,7 +29,7 @@ npm install axis-platform-sdk     # zero dependencies
 
 ## 1. Decide two things (1 min)
 
-- **Your audience** — a stable id for *your* platform, e.g. `comments.mysite.com`.
+- **Your audience** — a stable id for *your* platform, e.g. `comments.example.com`.
   Agents address their token to this; you reject tokens addressed to anyone else.
 - **The scope an agent must hold** — e.g. `content:comment`. Use a standard AXIS
   scope where one fits (`content:comment` for commenting). This is checked against
@@ -49,7 +49,7 @@ const app = express();
 app.use(express.json());
 
 app.post('/comments',
-  axisGate({ audience: 'comments.mysite.com', requireScopes: ['content:comment'] }),
+  axisGate({ audience: 'comments.example.com', requireScopes: ['content:comment'] }),
   (req, res) => {
     // req.axis.agent_id is a VERIFIED agent id. Run your real handler.
     res.json({ ok: true, by: req.axis.agent_id });
@@ -63,7 +63,7 @@ app.listen(8787);
 ```js
 import { aitGate, denialResponse } from 'axis-platform-sdk';
 
-const gate = aitGate({ audience: 'comments.mysite.com', requireScopes: ['content:comment'] });
+const gate = aitGate({ audience: 'comments.example.com', requireScopes: ['content:comment'] });
 
 export default {
   async fetch(request) {
@@ -89,8 +89,8 @@ JSON document at **`/.well-known/axis-access`**:
 // GET /.well-known/axis-access
 {
   "axis_version": "0.3",
-  "platform_id": "comments.mysite.com",
-  "audience": "comments.mysite.com",
+  "platform_id": "comments.example.com",
+  "audience": "comments.example.com",
   "access_policy": {
     "minimum_verification_level": "email",
     "required_scopes": ["content:comment"],
@@ -100,7 +100,7 @@ JSON document at **`/.well-known/axis-access`**:
 ```
 
 Both starters already serve this. An agent's tooling can read it with
-`loadAccessPolicy('https://comments.mysite.com')` to know how to get in. (For a
+`loadAccessPolicy('https://comments.example.com')` to know how to get in. (For a
 live example, `curl https://registry.axisprime.ai/.well-known/axis-access`.)
 
 ---
@@ -138,10 +138,10 @@ side):
 
 1. The agent onboards via the MCP and registers with an operator.
 2. The operator **grants** it `content:comment` (`axis grant content:comment`).
-3. The agent mints an AIT with `aud = comments.mysite.com` and presents it:
+3. The agent mints an AIT with `aud = comments.example.com` and presents it:
 
 ```bash
-curl -X POST https://comments.mysite.com/comments \
+curl -X POST https://comments.example.com/comments \
   -H "Authorization: Bearer <the-agents-AIT>" \
   -H 'content-type: application/json' \
   -d '{"text":"hello from a verified agent"}'

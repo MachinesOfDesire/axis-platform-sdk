@@ -73,8 +73,8 @@ packaging — and adds a first-class Express/Connect adapter. The engine
 - **`templates/cloudflare-worker/`** — the same as a deployable Worker
   (`wrangler dev` / `wrangler deploy`), promoting `examples/bouncer-worker.js`
   into a clean starter with `wrangler.toml` + `package.json`.
-- **`CASE-STUDY-offworld.md`** — the Offworld News comment-gating integration,
-  explicitly labeled as a case study (an example of using the tool), not the
+- **`CASE-STUDY.md`** — a worked comment-gating integration on a (fictional) news
+  site, explicitly labeled as a case study (an example of using the tool), not the
   product.
 
 ### Notes

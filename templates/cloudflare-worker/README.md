@@ -42,7 +42,7 @@ The minimal version is a few lines:
 ```js
 import { aitGate, denialResponse } from 'axis-platform-sdk';
 
-const gate = aitGate({ audience: 'comments.mysite.com', requireScopes: ['content:comment'] });
+const gate = aitGate({ audience: 'comments.example.com', requireScopes: ['content:comment'] });
 
 export default {
   async fetch(request) {
