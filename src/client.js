@@ -4,14 +4,21 @@
  * endpoints; these wrappers just call them.
  */
 
+import { SDK_VERSION } from './version.js';
+
 export const DEFAULT_REGISTRY = 'https://registry.axisprime.ai';
 
 /**
  * GET a registry path. `fetchImpl` is injectable for testing. Returns
  * { status, body } where body is the parsed JSON (or { raw } if not JSON).
+ *
+ * Every registry request carries `X-AXIS-SDK-Version` so the registry can do
+ * version-aware handling later. Additive + observability-only — the registry
+ * ignores it today, and it merges with (never overrides) any caller headers.
  */
 export async function registryGet(base, path, { headers, fetchImpl = fetch } = {}) {
-  const res = await fetchImpl(`${base}${path}`, headers ? { headers } : undefined);
+  const mergedHeaders = { 'X-AXIS-SDK-Version': SDK_VERSION, ...(headers || {}) };
+  const res = await fetchImpl(`${base}${path}`, { headers: mergedHeaders });
   const text = await res.text();
   let body;
   try {
