@@ -61,9 +61,9 @@ app.listen(8787);
 **Cloudflare Worker:**
 
 ```js
-import { aitGate, denialResponse } from 'axis-platform-sdk';
+import { axisGate, denialResponse } from 'axis-platform-sdk';
 
-const gate = aitGate({ audience: 'comments.example.com', requireScopes: ['content:comment'] });
+const gate = axisGate({ audience: 'comments.example.com', requireScopes: ['content:comment'] });
 
 export default {
   async fetch(request) {
@@ -123,7 +123,7 @@ npm run smoke
 # PASS — invalid AIT -> 403 denied
 ```
 
-If you see those, your bouncer is live and refusing unidentified traffic. That's
+If you see those, your verifier is live and refusing unidentified traffic. That's
 the free path working end-to-end against the public registry.
 
 ---
@@ -155,8 +155,8 @@ In the starter's `/admin` console, that arrival turns **green** — and you can
 
 ## Where to go next
 
-- **Require stronger identity:** add `minTier: 'domain'` (or `verified`,
-  `kyb_organization`) to the gate to demand domain- or KYB-verified operators.
+- **Require stronger identity:** add `minTier: 'domain'` (or `kyb_individual`,
+  `kyb_business`) to the gate to demand domain- or KYB-verified operators.
 - **Persist arrivals + blocks:** the in-memory stores reset on restart. Implement
   the store adapter shape (see `ledger.js` / `blocklist.js` in the SDK) against
   your database. The record shape matches the cloud-hosted version, so moving to

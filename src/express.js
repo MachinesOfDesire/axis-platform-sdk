@@ -14,10 +14,13 @@
  * Zero-dependency: this module does NOT import express. The middleware is plain
  * `(req, res, next)`, so it also works with Connect, restify, and any framework
  * that uses the same signature. On accept it sets `req.axis` (the verdict) and
- * calls `next()`; on deny it responds 401 (no token) / 403 (policy) / 503
- * (unexpected verify error) with `{ error, message }`.
+ * calls `next()`; on deny it responds with the protocol §7.1 deny body
+ * (`axis_error` + granular `code`, `missing_scopes` on scope denials) — 401 +
+ * `WWW-Authenticate: AXIS` for credential failures, 403 for scope/verification/
+ * wrong-door, 503 for registry-unreachable / unexpected verify error.
  */
 import { verifyAgent } from './verify.js';
+import { denialInfo } from './gate.js';
 
 /**
  * Pull the AIT off a Node request. Order: `Authorization: Bearer <ait>`, then
@@ -54,21 +57,23 @@ export function axisGate(opts = {}) {
     req.axis = verdict;
     if (verdict.accepted) return next();
 
-    // no_token -> 401; registry-unreachable / unexpected verify throw -> 503
-    // (retryable server-side; the agent isn't forbidden, the verifier is down);
-    // every policy denial -> 403.
-    const code = verdict.code;
-    const status = code === 'no_token' ? 401
-      : (code === 'registry_error' || code === 'verify_error') ? 503
-      : 403;
-    const payload = { error: verdict.code || 'denied', message: verdict.reason };
+    // Protocol §7.1 deny shape, shared with the Worker gate via denialInfo:
+    // credential failures -> 401 + `WWW-Authenticate: AXIS` challenge; scope /
+    // verification / wrong-door -> 403; registry-unreachable / unexpected verify
+    // throw -> 503 (retryable server-side; the agent isn't forbidden, the
+    // verifier is down). Body carries axis_error + missing_scopes per §7.1.
+    const { status, body, headers } = denialInfo(verdict);
     // Prefer Express helpers; fall back to the bare Node response API so this
     // also works on Connect / http.Server without Express's res.json.
     if (res && typeof res.status === 'function' && typeof res.json === 'function') {
-      return void res.status(status).json(payload);
+      if (headers['WWW-Authenticate'] && typeof res.set === 'function') res.set('WWW-Authenticate', headers['WWW-Authenticate']);
+      else if (headers['WWW-Authenticate'] && typeof res.setHeader === 'function') res.setHeader('WWW-Authenticate', headers['WWW-Authenticate']);
+      return void res.status(status).json(body);
     }
     res.statusCode = status;
-    if (typeof res.setHeader === 'function') res.setHeader('Content-Type', 'application/json');
-    return void res.end(JSON.stringify(payload));
+    if (typeof res.setHeader === 'function') {
+      for (const [k, v] of Object.entries(headers)) res.setHeader(k, v);
+    }
+    return void res.end(JSON.stringify(body));
   };
 }

@@ -110,7 +110,7 @@ test('blocks a blocked operator', async () => {
 test('enforces minTier via the presentation-layer fetch', async () => {
   const verdict = await verifyAgent(fakeAit(), {
     audience: AUD,
-    minTier: 'verified',
+    minTier: 'kyb_business',
     fetchImpl: stub([
       ['/verify', { valid: true, agent_id: 'axis:op:agent', operator_id: 'o' }],
       ['/agents/', { agent_id: 'axis:op:agent', operator_verification_tier: 'domain' }],

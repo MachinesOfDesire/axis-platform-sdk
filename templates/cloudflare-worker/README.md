@@ -40,9 +40,9 @@ outbound call is one HTTPS GET to the public AXIS registry.
 The minimal version is a few lines:
 
 ```js
-import { aitGate, denialResponse } from 'axis-platform-sdk';
+import { axisGate, denialResponse } from 'axis-platform-sdk';
 
-const gate = aitGate({ audience: 'comments.example.com', requireScopes: ['content:comment'] });
+const gate = axisGate({ audience: 'comments.example.com', requireScopes: ['content:comment'] });
 
 export default {
   async fetch(request) {
@@ -60,13 +60,13 @@ runtime blocklist ("boot this one"), and a tiny `/admin` console.
 
 ## Options
 
-`aitGate(opts)` / `verifyAgent(token, opts)` take:
+`axisGate(opts)` / `verifyAgent(token, opts)` take:
 
 | option | meaning |
 | --- | --- |
 | `audience` | Your platform's stable id. The AIT's `aud` must equal it. |
 | `requireScopes` | Scopes checked against the trustworthy `effective_scope`. |
-| `minTier` | `email` < `domain` < `verified` < `kyb_individual` < `kyb_organization`. |
+| `minTier` | `email` < `domain` < `kyb_individual` < `kyb_business`. |
 | `blockedOperators` / `approvedOperators` | Deny / allow by operator id. |
 | `registryBaseUrl` | Defaults to `https://registry.axisprime.ai`. |
 

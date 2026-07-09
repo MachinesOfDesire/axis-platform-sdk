@@ -23,7 +23,7 @@ Then, in another terminal:
 # Your published door policy (what agents must satisfy to get in):
 curl -s localhost:8787/.well-known/axis-access
 
-# No AIT -> 401. The bouncer turns away anyone who doesn't present an identity:
+# No AIT -> 401. The verifier turns away anyone who doesn't present an identity:
 curl -i -X POST localhost:8787/comments -H 'content-type: application/json' -d '{"text":"hi"}'
 
 # Open the admin console to watch arrivals and boot a bad agent:
@@ -70,11 +70,11 @@ from Express, so it works with Connect and bare `http` servers too.
 | --- | --- |
 | `audience` | **Required-ish.** Your platform's stable id. The AIT's `aud` must equal it, so an agent's token for *another* site can't be replayed at yours. |
 | `requireScopes` | Scopes the agent must hold, checked against the **trustworthy `effective_scope`** (the registry's chain-walked result — never the AIT's self-declared scope). |
-| `minTier` | Minimum operator verification tier: `email` < `domain` < `verified` < `kyb_individual` < `kyb_organization`. |
+| `minTier` | Minimum operator verification tier: `email` < `domain` < `kyb_individual` < `kyb_business`. |
 | `blockedOperators` / `approvedOperators` | Deny-list / allow-list by operator id. |
 | `registryBaseUrl` | Defaults to `https://registry.axisprime.ai`. Point at your own registry if you run one. |
 
-## What `server.js` adds (the stateful bouncer)
+## What `server.js` adds (the stateful verifier)
 
 A real platform wants more than a yes/no. `server.js` shows the rest, all
 zero-infra by default:

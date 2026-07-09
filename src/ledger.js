@@ -2,8 +2,8 @@
  * Access ledger — the platform's "who showed up at my door" record.
  *
  * Every time an agent presents and the gate reaches a verdict, the platform can
- * log the arrival here. This is the STATEFUL half of the bouncer: verifyAgent /
- * aitGate are stateless verdict machines; the ledger is the platform's own
+ * log the arrival here. This is the STATEFUL half of the verifier: verifyAgent /
+ * axisGate are stateless verdict machines; the ledger is the platform's own
  * append-only record of what those verdicts were, kept in the platform's OWN
  * store. Zero-infra by default (in-memory); a real platform plugs in D1 /
  * SQLite / Postgres via the adapter shape below.
@@ -80,7 +80,7 @@ export class MemoryLedgerStore {
  * the cloud product share one arrival shape.
  *
  * `decision` defaults from the verdict (accepted -> 'auto_allow', else
- * 'denied'); a caller may override it with a manual-review state a real bouncer
+ * 'denied'); a caller may override it with a manual-review state a real verifier
  * needs ('held' | 'approved' | 'booted'). `created_at` is epoch ms (Date.now()),
  * matching the cloud-hosted version's column; for an ISO string use
  * `new Date(entry.created_at).toISOString()`.
@@ -145,11 +145,11 @@ export class AccessLedger {
 
 /**
  * Wrap a gate (or any `(request) => Promise<verdict>`) so every verdict is
- * logged to a ledger before it's returned. Drop-in around `aitGate(...)` or
+ * logged to a ledger before it's returned. Drop-in around `axisGate(...)` or
  * `authorizer.gate(gateId)`:
  *
  *   const ledger = new AccessLedger();
- *   const gate = loggedGate(aitGate({ audience }), ledger, { audience, gate_id });
+ *   const gate = loggedGate(axisGate({ audience }), ledger, { audience, gate_id });
  *   const verdict = await gate(request);   // logged as a side effect
  *
  * `fields` are the static arrival fields to stamp on every entry (audience,

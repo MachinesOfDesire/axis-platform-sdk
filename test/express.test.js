@@ -27,18 +27,22 @@ function mockReq({ headers = {}, query = {} } = {}) {
   return { headers, query };
 }
 function mockRes() {
-  const r = { statusCode: 200, body: null, _status: null };
+  const r = { statusCode: 200, body: null, _status: null, _headers: {} };
   r.status = (c) => { r._status = c; return r; };
   r.json = (b) => { r.body = b; return r; };
+  r.set = (k, v) => { r._headers[k] = v; return r; };
+  r.setHeader = (k, v) => { r._headers[k] = v; };
   return r;
 }
 
-test('no token -> 401 no_token, next not called, req.axis set', async () => {
+test('no token -> 401 §7.1 (no_credential + challenge), next not called, req.axis set', async () => {
   const req = mockReq(); const res = mockRes(); let nexted = false;
   await axisGate({ audience: AUD, requireScopes: ['content:comment'] })(req, res, () => { nexted = true; });
   assert.equal(nexted, false);
   assert.equal(res._status, 401);
-  assert.equal(res.body.error, 'no_token');
+  assert.equal(res.body.axis_error, 'no_credential');
+  assert.equal(res.body.code, 'no_credential');
+  assert.ok(String(res._headers['WWW-Authenticate'] || '').startsWith('AXIS'));
   assert.equal(req.axis.accepted, false);
 });
 
@@ -57,6 +61,9 @@ test('insufficient scope -> 403, next not called', async () => {
   assert.equal(nexted, false);
   assert.equal(res._status, 403);
   assert.equal(req.axis.code, 'insufficient_scope');
+  assert.equal(res.body.axis_error, 'insufficient_scope');
+  assert.deepEqual(res.body.missing_scopes, ['content:comment']);
+  assert.equal(res._headers['WWW-Authenticate'], undefined, 'no challenge on a 403 scope deny');
 });
 
 test('audience mismatch -> 403 (token addressed elsewhere)', async () => {
@@ -83,7 +90,7 @@ test('bare Node response (no res.json) still gets a JSON denial', async () => {
   const res = { set statusCode(v) { statusCode = v; }, get statusCode() { return statusCode; }, setHeader() {}, end: (s) => { ended = s; } };
   await axisGate({ audience: AUD })(req, res, () => {});
   assert.equal(statusCode, 401);
-  assert.equal(JSON.parse(ended).error, 'no_token');
+  assert.equal(JSON.parse(ended).code, 'no_credential');
 });
 
 test('extractToken: Bearer, X-AXIS-Token, ?ait, none', () => {

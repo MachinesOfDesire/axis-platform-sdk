@@ -200,7 +200,7 @@ app.listen(PORT, () => {
 });
 
 const ADMIN_HTML = `<!doctype html><meta charset=utf-8>
-<title>AXIS bouncer — admin</title>
+<title>AXIS verifier — admin</title>
 <style>
  body{font:14px/1.5 system-ui,sans-serif;margin:2rem;max-width:60rem}
  h1{font-size:1.2rem} table{border-collapse:collapse;width:100%;margin:1rem 0}
@@ -212,7 +212,7 @@ const ADMIN_HTML = `<!doctype html><meta charset=utf-8>
  .notice.critical{background:#fdecec;border-color:#e2a2a2;font-weight:600}
  .notice .x{float:right;cursor:pointer;color:#888;border:0;background:0;font-size:1rem}
 </style>
-<h1>AXIS bouncer — arrivals</h1>
+<h1>AXIS verifier — arrivals</h1>
 <p>Who showed up at <code>${AUDIENCE}</code>. Click <b>boot</b> to block + report an agent.</p>
 <div id=notices></div>
 <table id=t><thead><tr><th>when</th><th>agent</th><th>operator</th><th>scope</th><th>decision</th><th></th></tr></thead><tbody></tbody></table>

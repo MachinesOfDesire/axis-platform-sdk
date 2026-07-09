@@ -3,7 +3,7 @@
 // ./authorizer, ./ledger, ./blocklist, ./reportback) re-export their slice of
 // this declaration. Keep in sync with src/*.js.
 
-export type Tier = 'email' | 'domain' | 'verified' | 'kyb_individual' | 'kyb_organization';
+export type Tier = 'email' | 'domain' | 'kyb_individual' | 'kyb_business';
 
 // --- verify -----------------------------------------------------------------
 
@@ -73,9 +73,30 @@ export function coversAll(granted: string[], required: string[]): { ok: boolean;
 
 // --- gate (Worker request middleware) ---------------------------------------
 
+export function axisGate(opts: VerifyOptions): (request: Request) => Promise<Verdict>;
+/** @deprecated Use {@link axisGate}. Alias retained for one release. */
 export function aitGate(opts: VerifyOptions): (request: Request) => Promise<Verdict>;
 export function extractToken(request: Request): string | null;
-export function denialResponse(verdict: Verdict): Response;
+export function denialResponse(verdict: Verdict, status?: number): Response;
+
+/** The `WWW-Authenticate: AXIS` challenge attached to every 401 deny (§7.1). */
+export const AXIS_CHALLENGE: string;
+
+/** The resolved §7.1 deny shape shared by denialResponse and the Express adapter. */
+export interface DenialInfo {
+  status: number;
+  body: {
+    error: string;
+    code: string;
+    layer?: string;
+    reason?: string;
+    axis_error?: string;
+    missing_scopes?: string[];
+  };
+  headers: Record<string, string>;
+  challenge: boolean;
+}
+export function denialInfo(verdict: Verdict): DenialInfo;
 
 // --- client (registry-call helpers) -----------------------------------------
 

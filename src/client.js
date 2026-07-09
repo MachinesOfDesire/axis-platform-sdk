@@ -31,15 +31,13 @@ export async function registryGet(base, path, { headers, fetchImpl = fetch } = {
 
 /**
  * Tier rank for minimum-tier gating. Higher = stronger verification.
- * `kyb_business` is an accepted legacy alias for `kyb_organization`.
+ * The canonical AXIS ladder is `email | domain | kyb_individual | kyb_business`.
  */
 export const TIER_RANK = {
   email: 1,
   domain: 2,
-  verified: 3,
-  kyb_individual: 4,
-  kyb_organization: 5,
-  kyb_business: 5,
+  kyb_individual: 3,
+  kyb_business: 4,
 };
 
 /**

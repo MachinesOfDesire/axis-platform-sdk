@@ -1,5 +1,5 @@
 /**
- * axis-platform-sdk — the platform/verifier ("bouncer") side of AXIS.
+ * axis-platform-sdk — the platform/verifier side of AXIS.
  *
  * When an AXIS agent shows up at your platform and wants to act, verify its
  * identity + delegation + scope and decide: accept, scope, or boot.
@@ -11,7 +11,7 @@
  */
 export { verifyAgent } from './verify.js';
 export { SwitchAuthorizer } from './authorizer.js';
-export { aitGate, extractToken, denialResponse } from './gate.js';
+export { aitGate, axisGate, extractToken, denialResponse, denialInfo, AXIS_CHALLENGE } from './gate.js';
 export { scopeCovers, coversAll } from './scope.js';
 export { enrich, loadAccessPolicy, registryGet, pickTier, TIER_RANK, DEFAULT_REGISTRY } from './client.js';
 export { decodeAitPayload } from './decode.js';
