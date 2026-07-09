@@ -7,7 +7,7 @@ API on a human's behalf. An API key can't tell you *which human is behind this
 agent*, *whether they're allowed to do this*, or *let you revoke one bad agent
 without nuking the key everyone shares*.
 
-`axis-platform-sdk` is the **bouncer at your door**. When an AXIS agent shows up
+`axis-platform-sdk` is the **verifier at your door**. When an AXIS agent shows up
 and presents a token, this verifies — cryptographically, against a public
 registry — **who it is, who's accountable for it, and exactly what it's been
 authorized to do**, then lets it through or bounces it. A few lines of code.
@@ -25,9 +25,9 @@ app.post('/comments',
 On a Cloudflare Worker (or any `fetch` handler):
 
 ```js
-import { aitGate, denialResponse } from 'axis-platform-sdk';
+import { axisGate, denialResponse } from 'axis-platform-sdk';
 
-const gate = aitGate({ audience: 'comments.example.com', requireScopes: ['content:comment'] });
+const gate = axisGate({ audience: 'comments.example.com', requireScopes: ['content:comment'] });
 
 export default {
   async fetch(request) {
@@ -89,7 +89,7 @@ non-2xx, `verifyAgent` returns a **denial**, never an acceptance:
 
 There is **no fail-open path and no cached "last-known-good" fallback** — an agent
 that cannot be verified is not let in. In gate form this surfaces as a **`503`**
-(`aitGate` / `denialResponse` map `registry_error` to 503). The practical
+(`axisGate` / `denialResponse` map `registry_error` to 503). The practical
 consequence: **registry availability gates your agent-accept path.** If the
 registry is down, verified agents are turned away with a retryable 503 — but your
 platform stays up for human traffic, and **no unverified agent ever slips
@@ -114,7 +114,7 @@ registry:
   gate; the starters expose it) — no code change, same `/verify` and `/agents/{id}`
   contract. Only the base URL differs.
 
-Note the distinct axis: **the _SDK_ is always self-hosted** (you run the bouncer in
+Note the distinct axis: **the _SDK_ is always self-hosted** (you run the verifier in
 your own backend). The optional cloud console described in
 [Self-host today / cloud-hosted in alpha](#self-host-today--cloud-hosted-in-alpha)
 is about where your *arrivals/blocklist state* lives — **not** the identity
@@ -153,7 +153,7 @@ All checks passed.
 
 ## What a verdict gives you
 
-`verifyAgent(token, opts)` (and the `aitGate` / middleware that wrap it) return a
+`verifyAgent(token, opts)` (and the `axisGate` / middleware that wrap it) return a
 single structured verdict:
 
 ```js
@@ -170,11 +170,11 @@ You decide the policy; the SDK enforces it:
   other site can't be replayed at yours.
 - **`requireScopes`** — checked against the trustworthy **`effective_scope`** (the
   registry's chain-walked result), never the token's self-declared scope.
-- **`minTier`** — require `email` / `domain` / `verified` / `kyb_individual` /
-  `kyb_organization`-level operator verification.
+- **`minTier`** — require `email` / `domain` / `kyb_individual` /
+  `kyb_business`-level operator verification.
 - **`blockedOperators` / `approvedOperators`** — deny-list or allow-list by operator.
 
-And the stateful half a real bouncer needs (all zero-infra by default):
+And the stateful half a real verifier needs (all zero-infra by default):
 
 - **Access ledger** — log every arrival, accepted or denied: "who's been using my platform."
 - **Runtime blocklist** — boot one agent, or a whole operator, **without a deploy**.
@@ -203,7 +203,7 @@ shapes. That's a deliberate design choice so that when the cloud version ships,
 moving to it is a lift, not a rewrite — and you are never forced up.
 
 **Switching is a config flip, not a migration.** Set `AXIS_CLOUD_URL` and the
-reference bouncer mirrors each arrival to your hosted cloud console
+reference verifier mirrors each arrival to your hosted cloud console
 (fire-and-forget, best-effort — it never affects your local decision). Unset (the
 default) keeps everything self-hosted; nothing leaves your box.
 
@@ -217,7 +217,7 @@ it's open*. You broadcast to every self-hosted deployment by editing one public 
 
 ## Telemetry & privacy
 
-The reference bouncer makes a small, fixed set of outbound calls, and **none of them
+The reference verifier makes a small, fixed set of outbound calls, and **none of them
 send your content, your users, or your arrival/decision records** — those live only in
 your store, on your infrastructure:
 
@@ -301,7 +301,7 @@ and the [AXIS Prime MCP](https://github.com/MachinesOfDesire/axis-mcp) are what 
 wire — the inbound identity gate. It is distinct from the operator-side
 *outbound* gateway, and from generic AI gateways (TrueFoundry, Portkey, …), which
 govern an operator's outbound LLM calls. This is the *inbound*
-bouncer.
+verifier.
 
 A worked integration is documented in
 **[CASE-STUDY.md](CASE-STUDY.md)** (gating comments on a news site). That's a
@@ -317,18 +317,24 @@ A worked integration is documented in
     locally: the registry only checks that `aud` is non-empty, not that it equals
     you. That check is yours.)
   - `requireScopes` — checked against the trustworthy `effective_scope`.
-  - `minTier` — `email | domain | verified | kyb_individual | kyb_organization`.
+  - `minTier` — `email | domain | kyb_individual | kyb_business`.
   - `blockedOperators` / `approvedOperators` — deny/allow lists by operator id.
   - `registryBaseUrl` — defaults to `https://registry.axisprime.ai`.
-- **`aitGate(opts)`** — returns `(request) => Promise<verdict>`; binds your policy
+- **`axisGate(opts)`** — returns `(request) => Promise<verdict>`; binds your policy
   to a request gate for Workers and any `fetch`-style `Request`. Pulls the AIT
-  from `Authorization: Bearer <ait>`, `X-AXIS-Token`, or `?ait=`.
+  from `Authorization: Bearer <ait>`, `X-AXIS-Token`, or `?ait=`. (`aitGate` is a
+  deprecated alias, kept for one release.)
 - **`axisGate(opts)`** *(subpath `axis-platform-sdk/express`)* — the same as
   Express/Connect middleware: `(req, res, next)`. On accept it sets `req.axis` and
-  calls `next()`; on deny it responds `401` / `403` / `503` with `{ error,
-  message }`. Imports nothing from Express (zero-dep), so it also works on Connect
-  and bare `http`.
-- **`denialResponse(verdict)`** — turns a denied verdict into a 401/403 `Response`.
+  calls `next()`; on deny it responds with the protocol §7.1 deny body (`axis_error`
+  + granular `code`, `missing_scopes` on scope denials) — `401` + `WWW-Authenticate:
+  AXIS` for credential failures, `403` for scope/verification/wrong-door, `503` for
+  registry-unreachable. Imports nothing from Express (zero-dep), so it also works on
+  Connect and bare `http`.
+- **`denialResponse(verdict)`** — turns a denied verdict into a protocol §7.1
+  `Response` (401/403/503; 401s carry the `WWW-Authenticate: AXIS` challenge).
+- **`denialInfo(verdict)`** — the resolved `{ status, body, headers }` behind
+  `denialResponse`, if you render the deny yourself.
 - **`scopeCovers(granted, required)` / `coversAll(granted, required[])`** — the
   AXIS scope matcher (ported verbatim from the operator-side gateway's, so
   operator and platform sides agree).
@@ -380,17 +386,17 @@ granular relationship/attribute rules drops into the same slot with the same
 
 ### Stateful half: ledger, blocklist, reputation report-back
 
-`verifyAgent` / `aitGate` are stateless verdict machines. A self-hosting platform
+`verifyAgent` / `axisGate` are stateless verdict machines. A self-hosting platform
 also needs **state it owns**: a record of who showed up, a runtime block list, and
 a way to report a bad actor onward. These three modules add that, all zero-infra —
 the platform runs the stores in its OWN store (default in-memory; plug in D1 /
 SQLite / Postgres via a documented adapter shape).
 
 ```js
-import { aitGate, AccessLedger, loggedGate } from 'axis-platform-sdk';
+import { axisGate, AccessLedger, loggedGate } from 'axis-platform-sdk';
 
 const ledger = new AccessLedger();                 // default in-memory store
-const gate = loggedGate(aitGate({ audience }), ledger, { audience });
+const gate = loggedGate(axisGate({ audience }), ledger, { audience });
 
 const verdict = await gate(request);               // every verdict is logged
 await ledger.recent({ limit: 25 });                // newest-first arrivals
@@ -426,7 +432,7 @@ with the platform's own Ed25519 key (generated + persisted on first use via
 `getPlatformKey`, WebCrypto), and POSTs it to a configurable reputation index.
 Report-back is **OFF by default** — unconfigured, it's a graceful no-op. The
 reputation index is a separate, future, commercial service — NOT the canonical
-registry (which stays identity-only). See `examples/bouncer-worker.js` for a
+registry (which stays identity-only). See `examples/verifier-worker.js` for a
 reference admin surface over the ledger + blocklist, and `templates/` for the
 deployable starters.
 

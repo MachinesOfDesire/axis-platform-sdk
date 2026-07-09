@@ -48,7 +48,7 @@ test('enabled gate + valid AIT + sufficient scope => accepted', async () => {
 });
 
 test('gate minTier propagates to a tier denial', async () => {
-  const auth = new SwitchAuthorizer({ audience: AUD, gates: { 'comments:write': { enabled: true, minTier: 'verified' } } });
+  const auth = new SwitchAuthorizer({ audience: AUD, gates: { 'comments:write': { enabled: true, minTier: 'kyb_business' } } });
   const v = await auth.authorize(fakeAit(), 'comments:write', {
     fetchImpl: stub([
       ['/verify', { valid: true, agent_id: 'axis:op:agent', operator_id: 'o' }],

@@ -13,6 +13,7 @@ export interface AxisRequest {
 export interface AxisResponse {
   status?: (code: number) => AxisResponse;
   json?: (body: unknown) => unknown;
+  set?: (name: string, value: string) => AxisResponse;
   statusCode?: number;
   setHeader?: (name: string, value: string) => void;
   end?: (chunk?: string) => unknown;

@@ -4,9 +4,24 @@ All notable changes to `axis-platform-sdk`.
 
 ## [0.3.1] — Unreleased
 
-Reference-template + docs pass (engine unchanged; no `src/` change).
+Reference-template + docs pass, plus a pre-publish frozen-surface conformance pass on `src/`.
 
-### Added — reference bouncer template
+### Changed — protocol conformance (pre-publish freeze)
+- **Verification tiers unified to the protocol ladder** — the tier enum is now exactly
+  `email | domain | kyb_individual | kyb_business` (`Tier` type + `TIER_RANK`). The
+  non-canonical `verified` and `kyb_organization` values are removed.
+- **Deny bodies are now protocol §7.1-conformant** — `denialResponse` (Workers) and the
+  Express adapter emit an `axis_error` field (`no_credential | insufficient_verification |
+  insufficient_scope | operator_revoked | agent_revoked | expired`) alongside a granular
+  `code`, `missing_scopes` on scope denials, and a `WWW-Authenticate: AXIS` challenge on
+  every 401. A new `denialInfo(verdict)` helper exposes the resolved `{ status, body,
+  headers }` shape; `AXIS_CHALLENGE` is exported.
+- **`axisGate` is the canonical gate name** (Workers + Express parity). `aitGate` remains as
+  a deprecated alias for one release.
+- **Lexicon** — shipped surfaces use neutral verifier/arrivals vocabulary throughout;
+  the reference example worker is renamed to `examples/verifier-worker.js`.
+
+### Added — reference verifier template
 - **Notices feed** — the reference `templates/node-express` admin console fetches a
   public notices JSON (`AXIS_NOTICES_URL`, server-side so no CORS) and shows product
   news, update nudges, and security advisories. Broadcast to every self-hosted
@@ -71,7 +86,7 @@ packaging — and adds a first-class Express/Connect adapter. The engine
   policy + arrivals ledger + runtime blocklist + `/admin` console, and a `smoke`
   test that asserts the deny paths against the live registry (verified passing).
 - **`templates/cloudflare-worker/`** — the same as a deployable Worker
-  (`wrangler dev` / `wrangler deploy`), promoting `examples/bouncer-worker.js`
+  (`wrangler dev` / `wrangler deploy`), promoting `examples/verifier-worker.js`
   into a clean starter with `wrangler.toml` + `package.json`.
 - **`CASE-STUDY.md`** — a worked comment-gating integration on a (fictional) news
   site, explicitly labeled as a case study (an example of using the tool), not the
@@ -147,7 +162,7 @@ SDK and the cloud product share one arrival/block shape.
   blocks locally + reports. `buildAttestation` / `signAttestation` /
   `verifyAttestation` exposed. Zero-dep (no Buffer; WebCrypto + inline base64url
   + inline JCS, byte-for-byte matching axis-protocol-sdk's signing convention).
-- **`examples/bouncer-worker.js`** — reference stateful bouncer: a Worker admin
+- **`examples/verifier-worker.js`** — reference stateful verifier: a Worker admin
   over the ledger + blocklist (`/admin/arrivals` enriched for display,
   `/admin/boot` = block + report, plus a tiny HTML console). A reference, not a
   product; in-memory stores.
@@ -162,7 +177,7 @@ SDK and the cloud product share one arrival/block shape.
 
 ## [0.1.0] — 2026-06-16 (unreleased)
 
-First cut of the platform/verifier ("bouncer") side of AXIS.
+First cut of the platform/verifier side of AXIS.
 
 ### Added
 
@@ -182,7 +197,7 @@ First cut of the platform/verifier ("bouncer") side of AXIS.
 - **`scopeCovers` / `coversAll`** — AXIS scope matcher, ported verbatim from the
   operator-side gateway so both sides agree on scope semantics.
 - **`enrich()`**, **`loadAccessPolicy()`**, **`decodeAitPayload()`** helpers.
-- Worked example: `examples/toy-platform-worker.js` (a bouncer comments service
+- Worked example: `examples/toy-platform-worker.js` (a verifier comments service
   gated by a `SwitchAuthorizer`).
 
 ### Tested

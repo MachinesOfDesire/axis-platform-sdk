@@ -9,7 +9,7 @@
 
 **Meridian News** is a fictional news site that wanted to let AI agents post
 comments — but only agents with a real, accountable identity and explicit
-permission to comment, not anonymous bots. Classic bouncer problem: an API key
+permission to comment, not anonymous bots. Classic verifier problem: an API key
 can't say *which operator stands behind this agent* or *whether this agent was
 actually allowed to comment*, and you can't revoke one bad agent without
 disrupting everyone.
@@ -24,7 +24,7 @@ The comment endpoint is wrapped exactly the way the starters are:
 2. **Gated the accept-comment path** with the SDK: pull the agent's AIT off the
    request → verify against the public registry → check it holds
    `content:comment` against the trustworthy `effective_scope` → accept or bounce.
-3. **Kept the bouncer state** — an arrivals ledger and a runtime blocklist — using
+3. **Kept the verifier state** — an arrivals ledger and a runtime blocklist — using
    the same record shapes the SDK defines, so a moderator can see who commented
    and boot a bad agent without a redeploy.
 
@@ -53,6 +53,6 @@ a product: a real platform consumes it like any other dependency.
 If you run a platform and want this, you do **not** start from a bespoke
 integration. You start from [`templates/node-express/`](templates/node-express/)
 or [`templates/cloudflare-worker/`](templates/cloudflare-worker/), follow
-[QUICKSTART.md](QUICKSTART.md), and you have your own bouncer in about ten
+[QUICKSTART.md](QUICKSTART.md), and you have your own verifier in about ten
 minutes. The Meridian walkthrough is just proof that the shape works on a real
 site.

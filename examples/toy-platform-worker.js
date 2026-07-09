@@ -1,5 +1,5 @@
 /**
- * Toy "bouncer" platform — the backend for the full-loop demo.
+ * Toy verifier platform — the backend for the full-loop demo.
  *
  * A pretend comments service that only accepts AXIS-verified agents holding
  * `content:comment`. It gates with a SwitchAuthorizer driven by a `door` policy
@@ -20,7 +20,7 @@ const door = new SwitchAuthorizer({
     'content:comment': {
       enabled: true,
       requireScopes: ['content:comment'],
-      // minTier: 'domain',           // require domain-verified+ to comment
+      // minTier: 'domain',           // require domain-verified or higher to comment
       // blockedOperators: ['axis:spammer:operator'],
     },
   },
@@ -30,7 +30,7 @@ export default {
   async fetch(request) {
     const url = new URL(request.url);
 
-    // The gated action. The bouncer verifies + applies the door policy.
+    // The gated action. The verifier checks the AIT + applies the gate policy.
     if (url.pathname === '/comment' && request.method === 'POST') {
       const verdict = await door.gate('content:comment')(request);
       if (!verdict.accepted) return denialResponse(verdict); // 401/403 + reason
@@ -55,6 +55,6 @@ export default {
       });
     }
 
-    return new Response('AXIS bouncer demo. POST /comment with an AIT to get in.\n', { status: 200 });
+    return new Response('AXIS verifier demo. POST /comment with an AIT to get in.\n', { status: 200 });
   },
 };
