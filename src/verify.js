@@ -24,7 +24,7 @@ import { registryGet, enrich, TIER_RANK, DEFAULT_REGISTRY } from './client.js';
  * @param {object} opts
  * @param {string} [opts.audience]          Your platform's audience id. If set, the AIT's `aud` must equal it.
  * @param {string[]} [opts.requireScopes]   Scopes the agent must hold (checked against trustworthy effective_scope).
- * @param {string} [opts.minTier]           Minimum operator verification tier (email|domain|kyb_individual|kyb_business).
+ * @param {string} [opts.minTier]           Minimum operator verification tier (email|domain|kyc|kyb).
  * @param {string[]} [opts.blockedOperators] Operator ids to reject outright.
  * @param {string[]|null} [opts.approvedOperators] If set, only these operator ids are accepted.
  * @param {string} [opts.registryBaseUrl]   Defaults to https://registry.axisprime.ai

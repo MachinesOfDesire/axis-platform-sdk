@@ -48,6 +48,8 @@ test('enabled gate + valid AIT + sufficient scope => accepted', async () => {
 });
 
 test('gate minTier propagates to a tier denial', async () => {
+  // 'kyb_business' is deliberately the legacy alias here — keeps alias-based
+  // gate configs covered until the aliases are removed.
   const auth = new SwitchAuthorizer({ audience: AUD, gates: { 'comments:write': { enabled: true, minTier: 'kyb_business' } } });
   const v = await auth.authorize(fakeAit(), 'comments:write', {
     fetchImpl: stub([

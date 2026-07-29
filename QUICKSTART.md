@@ -155,8 +155,8 @@ In the starter's `/admin` console, that arrival turns **green** — and you can
 
 ## Where to go next
 
-- **Require stronger identity:** add `minTier: 'domain'` (or `kyb_individual`,
-  `kyb_business`) to the gate to demand domain- or KYB-verified operators.
+- **Require stronger identity:** add `minTier: 'domain'` (or `kyc`, `kyb`) to
+  the gate to demand domain-, KYC-, or KYB-verified operators.
 - **Persist arrivals + blocks:** the in-memory stores reset on restart. Implement
   the store adapter shape (see `ledger.js` / `blocklist.js` in the SDK) against
   your database. The record shape matches the cloud-hosted version, so moving to

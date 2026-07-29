@@ -31,13 +31,22 @@ export async function registryGet(base, path, { headers, fetchImpl = fetch } = {
 
 /**
  * Tier rank for minimum-tier gating. Higher = stronger verification.
- * The canonical AXIS ladder is `email | domain | kyb_individual | kyb_business`.
+ * The canonical AXIS ladder is `email | domain | kyc | kyb`.
+ *
+ * The suffixed values are transitional read-aliases for the pre-migration
+ * registry vocabulary (`kyb_individual` / `kyb_organization` / the doc-only
+ * `kyb_business`), so gating stays correct against a registry on either side
+ * of its vocabulary migration and existing `minTier` configs keep working.
+ * They will be removed in a future major version.
  */
 export const TIER_RANK = {
   email: 1,
   domain: 2,
-  kyb_individual: 3,
-  kyb_business: 4,
+  kyc: 3,
+  kyb: 4,
+  kyb_individual: 3,   // legacy alias for kyc
+  kyb_organization: 4, // legacy alias for kyb
+  kyb_business: 4,     // legacy alias for kyb
 };
 
 /**

@@ -3,7 +3,16 @@
 // ./authorizer, ./ledger, ./blocklist, ./reportback) re-export their slice of
 // this declaration. Keep in sync with src/*.js.
 
-export type Tier = 'email' | 'domain' | 'kyb_individual' | 'kyb_business';
+// Canonical ladder. The suffixed values are transitional read-aliases for the
+// pre-migration registry vocabulary; they will be removed in a future major.
+export type Tier =
+  | 'email'
+  | 'domain'
+  | 'kyc'
+  | 'kyb'
+  | 'kyb_individual'
+  | 'kyb_organization'
+  | 'kyb_business';
 
 // --- verify -----------------------------------------------------------------
 

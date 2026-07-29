@@ -66,7 +66,7 @@ runtime blocklist ("boot this one"), and a tiny `/admin` console.
 | --- | --- |
 | `audience` | Your platform's stable id. The AIT's `aud` must equal it. |
 | `requireScopes` | Scopes checked against the trustworthy `effective_scope`. |
-| `minTier` | `email` < `domain` < `kyb_individual` < `kyb_business`. |
+| `minTier` | `email` < `domain` < `kyc` < `kyb`. |
 | `blockedOperators` / `approvedOperators` | Deny / allow by operator id. |
 | `registryBaseUrl` | Defaults to `https://registry.axisprime.ai`. |
 

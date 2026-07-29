@@ -70,7 +70,7 @@ from Express, so it works with Connect and bare `http` servers too.
 | --- | --- |
 | `audience` | **Required-ish.** Your platform's stable id. The AIT's `aud` must equal it, so an agent's token for *another* site can't be replayed at yours. |
 | `requireScopes` | Scopes the agent must hold, checked against the **trustworthy `effective_scope`** (the registry's chain-walked result — never the AIT's self-declared scope). |
-| `minTier` | Minimum operator verification tier: `email` < `domain` < `kyb_individual` < `kyb_business`. |
+| `minTier` | Minimum operator verification tier: `email` < `domain` < `kyc` < `kyb`. |
 | `blockedOperators` / `approvedOperators` | Deny-list / allow-list by operator id. |
 | `registryBaseUrl` | Defaults to `https://registry.axisprime.ai`. Point at your own registry if you run one. |
 
