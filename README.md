@@ -170,8 +170,8 @@ You decide the policy; the SDK enforces it:
   other site can't be replayed at yours.
 - **`requireScopes`** — checked against the trustworthy **`effective_scope`** (the
   registry's chain-walked result), never the token's self-declared scope.
-- **`minTier`** — require `email` / `domain` / `kyb_individual` /
-  `kyb_business`-level operator verification.
+- **`minTier`** — require `email` / `domain` / `kyc` / `kyb`-level operator
+  verification.
 - **`blockedOperators` / `approvedOperators`** — deny-list or allow-list by operator.
 
 And the stateful half a real verifier needs (all zero-infra by default):
@@ -317,7 +317,7 @@ A worked integration is documented in
     locally: the registry only checks that `aud` is non-empty, not that it equals
     you. That check is yours.)
   - `requireScopes` — checked against the trustworthy `effective_scope`.
-  - `minTier` — `email | domain | kyb_individual | kyb_business`.
+  - `minTier` — `email | domain | kyc | kyb`.
   - `blockedOperators` / `approvedOperators` — deny/allow lists by operator id.
   - `registryBaseUrl` — defaults to `https://registry.axisprime.ai`.
 - **`axisGate(opts)`** — returns `(request) => Promise<verdict>`; binds your policy

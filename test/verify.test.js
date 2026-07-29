@@ -110,7 +110,7 @@ test('blocks a blocked operator', async () => {
 test('enforces minTier via the presentation-layer fetch', async () => {
   const verdict = await verifyAgent(fakeAit(), {
     audience: AUD,
-    minTier: 'kyb_business',
+    minTier: 'kyb',
     fetchImpl: stub([
       ['/verify', { valid: true, agent_id: 'axis:op:agent', operator_id: 'o' }],
       ['/agents/', { agent_id: 'axis:op:agent', operator_verification_tier: 'domain' }],
@@ -119,6 +119,20 @@ test('enforces minTier via the presentation-layer fetch', async () => {
   assert.equal(verdict.accepted, false);
   assert.equal(verdict.code, 'insufficient_tier');
   assert.equal(verdict.tier, 'domain');
+});
+
+test('legacy minTier alias gates correctly against the canonical tier vocabulary', async () => {
+  // A platform still configured with the pre-migration string must accept a
+  // registry that reports the canonical value at the same rank.
+  const verdict = await verifyAgent(fakeAit(), {
+    audience: AUD,
+    minTier: 'kyb_individual',
+    fetchImpl: stub([
+      ['/verify', { valid: true, agent_id: 'axis:op:agent', operator_id: 'o' }],
+      ['/agents/', { agent_id: 'axis:op:agent', operator_verification_tier: 'kyc' }],
+    ]),
+  });
+  assert.equal(verdict.accepted, true);
 });
 
 test('no token => no_token', async () => {

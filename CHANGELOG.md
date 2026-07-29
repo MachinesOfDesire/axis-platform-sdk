@@ -7,6 +7,13 @@ All notable changes to `axis-platform-sdk`.
 Reference-template + docs pass, plus a pre-publish frozen-surface conformance pass on `src/`.
 
 ### Changed — protocol conformance (pre-publish freeze)
+- **Verification tiers corrected to the four bare method names `email | domain | kyc | kyb`**
+  (pre-v0.3-ratification vocabulary correction in the protocol spec, superseding the
+  earlier `kyb_individual | kyb_business` unification below). `TIER_RANK` and the `Tier`
+  type carry the pre-migration suffixed values as transitional read-aliases at the same
+  ranks — existing `minTier` configs keep working and gating stays correct against a
+  registry on either side of its vocabulary migration. Aliases will be removed in a
+  future major version. Docs and templates updated.
 - **Verification tiers unified to the protocol ladder** — the tier enum is now exactly
   `email | domain | kyb_individual | kyb_business` (`Tier` type + `TIER_RANK`). The
   non-canonical `verified` and `kyb_organization` values are removed.
