@@ -3,13 +3,14 @@
 // ./authorizer, ./ledger, ./blocklist, ./reportback) re-export their slice of
 // this declaration. Keep in sync with src/*.js.
 
-// Canonical ladder. The suffixed values are transitional read-aliases for the
-// pre-migration registry vocabulary; they will be removed in a future major.
+// Canonical ladder — the only values wire-facing surfaces (§7.1 `required_tier`,
+// §7.2 `min_tier`) ever carry.
+export type CanonicalTier = 'email' | 'domain' | 'kyc' | 'kyb';
+
+// Canonical ladder + transitional read-aliases for the pre-migration registry
+// vocabulary; the aliases will be removed in a future major.
 export type Tier =
-  | 'email'
-  | 'domain'
-  | 'kyc'
-  | 'kyb'
+  | CanonicalTier
   | 'kyb_individual'
   | 'kyb_organization'
   | 'kyb_business';
@@ -29,6 +30,12 @@ export interface Verdict {
   expires_at?: number | null;
   /** present on an insufficient_scope denial */
   missing?: string[];
+  /** the gate/action id the verdict was produced for (when the gate supplied one) */
+  gate_id?: string;
+  /** §7.1: on a tier-based denial, the canonical target tier for the refused action */
+  required_tier?: CanonicalTier;
+  /** §7.1: the platform's registration_url, on verification-remediable denials */
+  verify_url?: string;
 }
 
 export interface VerifyOptions {
@@ -37,6 +44,12 @@ export interface VerifyOptions {
   minTier?: Tier;
   blockedOperators?: string[];
   approvedOperators?: string[] | null;
+  /** The gate/action id this verification is for; carried onto the verdict as `gate_id`. */
+  gateId?: string;
+  /** The platform's §7 registration_url; emitted as §7.1 `verify_url` on remediable denials. */
+  registrationUrl?: string;
+  /** Registry-call timeout in ms (default 5000; 0 disables). Timeout ⇒ registry_error, fail closed. */
+  timeoutMs?: number;
   registryBaseUrl?: string;
   fetchImpl?: typeof fetch;
 }
@@ -58,12 +71,16 @@ export interface SwitchPolicy {
   audience?: string;
   defaultAllow?: boolean;
   blockedOperators?: string[];
+  /** The §7 registration_url; the source of the §7.1 `verify_url` refusal field. */
+  registrationUrl?: string;
   gates?: Record<string, GateConfig>;
 }
 
 export interface AuthorizeContext {
   registryBaseUrl?: string;
   fetchImpl?: typeof fetch;
+  /** Registry-call timeout in ms (default 5000; 0 disables). */
+  timeoutMs?: number;
 }
 
 export class SwitchAuthorizer {
@@ -101,6 +118,12 @@ export interface DenialInfo {
     reason?: string;
     axis_error?: string;
     missing_scopes?: string[];
+    /** §7.1: the refused gate/action id */
+    action?: string;
+    /** §7.1: canonical target tier on tier-based denials */
+    required_tier?: CanonicalTier;
+    /** §7.1: the platform's registration_url on verification-remediable denials */
+    verify_url?: string;
   };
   headers: Record<string, string>;
   challenge: boolean;
@@ -122,17 +145,23 @@ export interface EnrichResult {
 export function enrich(
   agentId: string,
   token: string | null,
-  opts?: { registryBaseUrl?: string; fetchImpl?: typeof fetch },
+  opts?: { registryBaseUrl?: string; fetchImpl?: typeof fetch; timeoutMs?: number },
 ): Promise<EnrichResult>;
 
 export function registryGet(
   base: string,
   path: string,
-  opts?: { headers?: Record<string, string>; fetchImpl?: typeof fetch },
+  opts?: { headers?: Record<string, string>; fetchImpl?: typeof fetch; timeoutMs?: number },
 ): Promise<{ status: number; body: any }>;
 
 /** Read an operator's verification tier from a resolved agent record. */
 export function pickTier(agentBody: any): Tier | null;
+
+/** Normalize a tier value (canonical or legacy alias) to the canonical ladder. */
+export function canonicalTier(tier: string | null | undefined): CanonicalTier | null;
+
+/** Default registry-call timeout in ms (5000). Timeout ⇒ registry_error, fail closed. */
+export const DEFAULT_REGISTRY_TIMEOUT_MS: number;
 
 /** Load a platform's published `/.well-known/axis-access` door policy. */
 export function loadAccessPolicy(
@@ -143,6 +172,61 @@ export function loadAccessPolicy(
 export function decodeAitPayload(token: string): Record<string, unknown> | null;
 export const TIER_RANK: Record<string, number>;
 export const DEFAULT_REGISTRY: string;
+
+// --- manifest (the §7.2 actions[] well-known generator) ----------------------
+
+/** One §7.2 `actions[]` entry. */
+export interface AccessAction {
+  id: string;
+  required_scopes: string[];
+  min_tier?: CanonicalTier;
+  description?: string;
+  method?: string;
+  path?: string;
+  auth?: { header?: string; scheme?: string } & Record<string, unknown>;
+  request?: Record<string, unknown>;
+  responses?: Record<string, string>;
+}
+
+/** The advisory per-action fields a caller may supply (never derived from policy). */
+export type AccessActionDetails = Partial<
+  Pick<AccessAction, 'description' | 'method' | 'path' | 'auth' | 'request' | 'responses'>
+>;
+
+/** The generated §7 `/.well-known/axis-access` document. */
+export interface AccessDocument {
+  axis_version: string;
+  platform_id?: string;
+  audience?: string;
+  proof_of_possession?: 'required' | 'bearer_allowed';
+  access_policy: {
+    minimum_verification_level: CanonicalTier;
+    required_scopes: string[];
+    allow_unverified: boolean;
+    registration_url?: string;
+  };
+  actions?: AccessAction[];
+  updated_at?: string;
+}
+
+/** Generate the §7.2 `actions[]` array from a SwitchPolicy's enabled gates. */
+export function buildActionsManifest(
+  policy?: SwitchPolicy,
+  opts?: { details?: Record<string, AccessActionDetails> },
+): AccessAction[];
+
+/** Generate a complete §7 `/.well-known/axis-access` document from a SwitchPolicy. */
+export function buildAccessDocument(
+  policy?: SwitchPolicy,
+  opts?: {
+    axisVersion?: string;
+    platformId?: string;
+    proofOfPossession?: 'required' | 'bearer_allowed';
+    details?: Record<string, AccessActionDetails>;
+    allowUnverified?: boolean;
+    updatedAt?: string;
+  },
+): AccessDocument;
 
 // --- ledger (the "who showed up" arrival record) ----------------------------
 

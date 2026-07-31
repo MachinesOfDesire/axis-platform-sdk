@@ -13,6 +13,7 @@
  *
  * Endpoints:
  *   POST /comment            the gated action (verify + ledger + blocklist)
+ *   GET  /.well-known/axis-access  the published door policy, generated from the enforced config
  *   GET  /admin/arrivals     recent agents, enriched for display
  *   POST /admin/boot         { agent_id | operator_id, reason } -> block + report
  *   GET  /admin              a tiny HTML page over the two above
@@ -20,6 +21,7 @@
 import {
   SwitchAuthorizer,
   verifyAgent,
+  buildAccessDocument,
   extractToken,
   denialResponse,
   AccessLedger,
@@ -36,6 +38,7 @@ const PLATFORM_ID = 'axis:demo-platform:door'; // this platform's AXIS id, the a
 const door = new SwitchAuthorizer({
   audience: AUDIENCE,
   defaultAllow: false,
+  registrationUrl: 'https://signup.axisprime.ai/signup', // emitted as verify_url on §7.1 denials
   gates: { 'content:comment': { enabled: true, requireScopes: ['content:comment'] } },
 });
 
@@ -65,6 +68,16 @@ export default {
       if (!verdict.accepted) return denialResponse(verdict);
       const body = await request.json().catch(() => ({}));
       return Response.json({ ok: true, posted_by: verdict.agent_id, comment: body.text || '' });
+    }
+
+    // --- publish the door policy, generated from the enforced config --------
+    // SPEC §7.2 recommends deriving the published document from the enforced
+    // policy; the two can never drift.
+    if (url.pathname === '/.well-known/axis-access') {
+      return Response.json(buildAccessDocument(door.policy, {
+        platformId: AUDIENCE,
+        details: { 'content:comment': { description: 'Post a comment', method: 'POST', path: '/comment' } },
+      }));
     }
 
     // --- admin: recent arrivals (enriched for display) ----------------------

@@ -317,8 +317,19 @@ A worked integration is documented in
     locally: the registry only checks that `aud` is non-empty, not that it equals
     you. That check is yours.)
   - `requireScopes` — checked against the trustworthy `effective_scope`.
-  - `minTier` — `email | domain | kyc | kyb`.
+  - `minTier` — `email | domain | kyc | kyb` (legacy alias values are accepted as
+    input and mapped in; the SDK only ever emits canonical values).
   - `blockedOperators` / `approvedOperators` — deny/allow lists by operator id.
+  - `gateId` — the gate/action id this verification is for. Carried on the
+    verdict as `gate_id` and named as `action` in the §7.1 deny body.
+  - `registrationUrl` — your advertised §7 `registration_url`. When set,
+    verification-remediable denials (no credential, tier too low) carry it as the
+    §7.1 `verify_url`, and tier denials also carry `required_tier` (the canonical
+    target tier for the refused action) — the refused party learns the fix with
+    zero inference.
+  - `timeoutMs` — registry-call timeout (default 5000 ms; `0` disables). A
+    hanging, unreachable, or 5xx registry always denies as `registry_error`
+    (503, retryable) — an outage is never reported as a bad credential.
   - `registryBaseUrl` — defaults to `https://registry.axisprime.ai`.
 - **`axisGate(opts)`** — returns `(request) => Promise<verdict>`; binds your policy
   to a request gate for Workers and any `fetch`-style `Request`. Pulls the AIT
@@ -340,6 +351,14 @@ A worked integration is documented in
   operator and platform sides agree).
 - **`enrich(agentId, token, opts)`** — fetch the agent's presentation layer
   (display name, tier) for a console UI.
+- **`buildAccessDocument(policy, opts)` / `buildActionsManifest(policy, opts)`**
+  — generate the `/.well-known/axis-access` document (including the §7.2
+  per-action `actions[]` manifest) FROM the enforced `SwitchAuthorizer` policy,
+  so the published document and the gate can never drift. Enforced fields
+  (`id`, `required_scopes`, `min_tier`) come from the policy; advisory fields
+  (`method`, `path`, `description`, `auth`, `request`, `responses`) come from
+  the caller's `details` map. Gates with `enabled: false` are omitted; enforced
+  operator allow/block lists are not republished.
 - **`loadAccessPolicy(platformBaseUrl)`** — read a platform's published
   `/.well-known/axis-access` door policy.
 - **`decodeAitPayload(token)`** — read the AIT payload (claims) without verifying.
@@ -365,11 +384,12 @@ implementation: config-driven on/off gates. Its `policy` object is exactly what 
 console's "door policy" screen edits and saves.
 
 ```js
-import { SwitchAuthorizer, denialResponse } from 'axis-platform-sdk';
+import { SwitchAuthorizer, denialResponse, buildAccessDocument } from 'axis-platform-sdk';
 
 const door = new SwitchAuthorizer({
   audience: 'comments.example.com',
   defaultAllow: false,
+  registrationUrl: 'https://signup.axisprime.ai/signup', // §7 registration_url → §7.1 verify_url on denies
   gates: {
     'content:comment': { enabled: true, requireScopes: ['content:comment'], minTier: 'domain' },
   },
@@ -377,9 +397,18 @@ const door = new SwitchAuthorizer({
 
 const verdict = await door.gate('content:comment')(request);
 if (!verdict.accepted) return denialResponse(verdict);
+
+// GET /.well-known/axis-access — generated from the SAME policy the gate enforces
+const wellKnown = buildAccessDocument(door.policy, {
+  details: { 'content:comment': { method: 'POST', path: '/comments' } },
+});
 ```
 
-Flip `enabled: false` and the gate closes, no code change. The port is
+Flip `enabled: false` and the gate closes, no code change. Because the
+authorizer threads the gate id and its `minTier` into the verdict, a §7.1 deny
+body produced from it is action-aware: it names the refused `action`, the
+canonical `required_tier` on tier denials, and the `verify_url` on-ramp when
+`registrationUrl` is configured — a refused agent learns exactly what to fix. The port is
 engine-agnostic: a paid `EngineAuthorizer` (Permify / OpenFGA sidecar) for
 granular relationship/attribute rules drops into the same slot with the same
 `authorize(token, gateId, ctx)` shape. The demo and free tier need no engine.

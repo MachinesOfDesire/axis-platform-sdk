@@ -128,6 +128,14 @@ export function denialInfo(verdict) {
   if (rawCode === 'insufficient_scope') {
     body.missing_scopes = (verdict && (verdict.missing || verdict.missing_scopes)) || [];
   }
+  // §7.1 v0.3.x additive fields, carried on the verdict when the gate supplied
+  // the context: `action` names the refused gate/action id; `required_tier` is
+  // the canonical target tier on tier-based denials; `verify_url` is the
+  // platform's advertised registration_url when the denial is remediable by
+  // verification. All OPTIONAL; consumers that predate them ignore them.
+  if (verdict && verdict.gate_id) body.action = verdict.gate_id;
+  if (verdict && verdict.required_tier) body.required_tier = verdict.required_tier;
+  if (verdict && verdict.verify_url) body.verify_url = verdict.verify_url;
   const headers = { 'Content-Type': 'application/json' };
   if (spec.challenge) headers['WWW-Authenticate'] = AXIS_CHALLENGE;
   return { status: spec.status, body, headers, challenge: !!spec.challenge };

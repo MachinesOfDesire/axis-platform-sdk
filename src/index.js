@@ -13,7 +13,8 @@ export { verifyAgent } from './verify.js';
 export { SwitchAuthorizer } from './authorizer.js';
 export { aitGate, axisGate, extractToken, denialResponse, denialInfo, AXIS_CHALLENGE } from './gate.js';
 export { scopeCovers, coversAll } from './scope.js';
-export { enrich, loadAccessPolicy, registryGet, pickTier, TIER_RANK, DEFAULT_REGISTRY } from './client.js';
+export { enrich, loadAccessPolicy, registryGet, pickTier, canonicalTier, TIER_RANK, DEFAULT_REGISTRY, DEFAULT_REGISTRY_TIMEOUT_MS } from './client.js';
+export { buildActionsManifest, buildAccessDocument } from './manifest.js';
 export { decodeAitPayload } from './decode.js';
 
 // --- Stateful platform store (the "who showed up / who's blocked" half) ---

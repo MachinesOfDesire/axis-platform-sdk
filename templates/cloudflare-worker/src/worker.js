@@ -20,6 +20,7 @@
 import {
   SwitchAuthorizer,
   verifyAgent,
+  buildAccessDocument,
   extractToken,
   denialResponse,
   AccessLedger,
@@ -30,12 +31,16 @@ import {
 
 const AUDIENCE = 'comments.demo-platform.example'; // your platform's stable audience id
 const PLATFORM_ID = 'axis:demo-platform:door';     // this platform's AXIS id (attestor on boot-reports)
+// Where a refused operator goes to register / upgrade verification. Published as
+// access_policy.registration_url AND emitted as `verify_url` on §7.1 denials.
+const REGISTRATION_URL = 'https://signup.axisprime.ai/signup';
 // const REPUTATION_URL = 'https://axis-reputation.example/attestations'; // OFF by default
 
 // The editable "Door policy": named gates, each on/off, with optional tier/scope.
 const door = new SwitchAuthorizer({
   audience: AUDIENCE,
   defaultAllow: false,
+  registrationUrl: REGISTRATION_URL,
   gates: {
     'content:comment': {
       enabled: true,
@@ -73,13 +78,20 @@ export default {
     }
 
     // --- publish your door policy ------------------------------------------
+    // GENERATED from the enforced `door` policy (SPEC §7.2 recommends this), so
+    // the published document and the gate can never drift.
     if (url.pathname === '/.well-known/axis-access') {
-      return Response.json({
-        axis_version: '0.3',
-        platform_id: AUDIENCE,
-        audience: AUDIENCE,
-        access_policy: { minimum_verification_level: 'email', required_scopes: ['content:comment'], allow_unverified: false },
-      });
+      return Response.json(buildAccessDocument(door.policy, {
+        platformId: AUDIENCE,
+        details: {
+          'content:comment': {
+            description: 'Post a comment',
+            method: 'POST',
+            path: '/comments',
+            responses: { '200': 'ok', '401': 'no or invalid AIT (SPEC 7.1 body)', '403': 'insufficient tier or scope (SPEC 7.1 body)' },
+          },
+        },
+      }));
     }
 
     // --- admin: recent arrivals (enriched for display) ----------------------

@@ -37,6 +37,8 @@ const deny = (reason, code, extra = {}) => ({ accepted: false, reason, code, ...
  *   audience: 'comments.example.com',   // your platform id; applied to every gate
  *   defaultAllow: false,               // posture for a gateId with no policy
  *   blockedOperators: [],              // global blocklist, applied to all gates
+ *   registrationUrl: 'https://signup.axisprime.ai/signup', // optional; §7 registration_url,
+ *                                      // emitted as §7.1 `verify_url` on remediable denials
  *   gates: {
  *     'content:comment': {
  *       enabled: true,
@@ -53,16 +55,23 @@ export class SwitchAuthorizer {
     this.policy = policy || {};
   }
 
-  /** The verifyAgent options this policy implies for a given gate. */
+  /**
+   * The verifyAgent options this policy implies for a given gate. Includes the
+   * gate id itself and the policy's `registrationUrl`, so a verdict produced
+   * from these options carries the §7.1 context (`gate_id`, `required_tier`,
+   * `verify_url`) instead of being action-blind.
+   */
   optsForGate(gateId) {
     const p = this.policy;
     const gate = (p.gates && p.gates[gateId]) || null;
     return {
       audience: p.audience,
+      gateId,
       requireScopes: (gate && gate.requireScopes) || [],
       minTier: gate && gate.minTier,
       blockedOperators: [...(p.blockedOperators || []), ...((gate && gate.blockedOperators) || [])],
       approvedOperators: (gate && gate.approvedOperators) || null,
+      ...(p.registrationUrl ? { registrationUrl: p.registrationUrl } : {}),
     };
   }
 
@@ -71,7 +80,7 @@ export class SwitchAuthorizer {
    * off, or unknown when the posture is closed. Otherwise runs identity
    * verification + this gate's policy.
    */
-  async authorize(token, gateId, { registryBaseUrl, fetchImpl } = {}) {
+  async authorize(token, gateId, { registryBaseUrl, fetchImpl, timeoutMs } = {}) {
     const p = this.policy;
     const gate = (p.gates && p.gates[gateId]) || null;
 
@@ -79,19 +88,22 @@ export class SwitchAuthorizer {
       if (p.defaultAllow) {
         return verifyAgent(token, {
           audience: p.audience,
+          gateId,
           blockedOperators: p.blockedOperators || [],
+          ...(p.registrationUrl ? { registrationUrl: p.registrationUrl } : {}),
           registryBaseUrl,
           fetchImpl,
+          timeoutMs,
         });
       }
-      return deny(`No policy for gate '${gateId}' and the default posture is closed`, 'gate_unknown');
+      return deny(`No policy for gate '${gateId}' and the default posture is closed`, 'gate_unknown', { gate_id: gateId });
     }
 
     if (gate.enabled === false) {
-      return deny(`Gate '${gateId}' is turned off`, 'gate_closed');
+      return deny(`Gate '${gateId}' is turned off`, 'gate_closed', { gate_id: gateId });
     }
 
-    return verifyAgent(token, { ...this.optsForGate(gateId), registryBaseUrl, fetchImpl });
+    return verifyAgent(token, { ...this.optsForGate(gateId), registryBaseUrl, fetchImpl, timeoutMs });
   }
 
   /** Bind this authorizer to a gateId as a request gate: (request) => verdict. */

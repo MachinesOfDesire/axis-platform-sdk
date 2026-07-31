@@ -14,10 +14,14 @@
  *    delegation has NO proven scope, so any non-empty `requireScopes` denies it.
  *  - Audience is matched locally: the registry only checks that `aud` exists,
  *    not that it equals your platform. That check is yours.
+ *  - Registry outages are never a rejection of the agent. Any infrastructure
+ *    failure on the registry call — unreachable, timed out, or a 5xx response —
+ *    denies as `registry_error` (503, retryable), never as a credential
+ *    failure. One outage mode; the agent is not told its credential is bad.
  */
 import { decodeAitPayload } from './decode.js';
 import { coversAll } from './scope.js';
-import { registryGet, enrich, TIER_RANK, DEFAULT_REGISTRY } from './client.js';
+import { registryGet, enrich, canonicalTier, TIER_RANK, DEFAULT_REGISTRY } from './client.js';
 
 /**
  * @param {string} token  The AIT the agent presented.
@@ -27,9 +31,15 @@ import { registryGet, enrich, TIER_RANK, DEFAULT_REGISTRY } from './client.js';
  * @param {string} [opts.minTier]           Minimum operator verification tier (email|domain|kyc|kyb).
  * @param {string[]} [opts.blockedOperators] Operator ids to reject outright.
  * @param {string[]|null} [opts.approvedOperators] If set, only these operator ids are accepted.
+ * @param {string} [opts.gateId]            The gate/action id this verification is for. Carried onto the
+ *                                          verdict as `gate_id`; a §7.1 deny body names it as `action`.
+ * @param {string} [opts.registrationUrl]   The platform's advertised `registration_url` (§7). When set,
+ *                                          verification-remediable denials carry it as `verify_url` (§7.1).
+ * @param {number} [opts.timeoutMs]         Registry-call timeout in ms (default 5000; 0 disables).
+ *                                          Timeout ⇒ `registry_error` (fail closed, 503-retryable).
  * @param {string} [opts.registryBaseUrl]   Defaults to https://registry.axisprime.ai
  * @param {function} [opts.fetchImpl]       Injectable fetch (testing).
- * @returns {Promise<object>} verdict: { accepted, reason?, code?, agent_id?, operator_id?, effective_scope?, delegation_valid?, tier?, expires_at? }
+ * @returns {Promise<object>} verdict: { accepted, reason?, code?, agent_id?, operator_id?, effective_scope?, delegation_valid?, tier?, expires_at?, gate_id?, required_tier?, verify_url? }
  */
 export async function verifyAgent(token, opts = {}) {
   const {
@@ -38,13 +48,19 @@ export async function verifyAgent(token, opts = {}) {
     minTier,
     blockedOperators = [],
     approvedOperators = null,
+    gateId = null,
+    registrationUrl = null,
+    timeoutMs,
     registryBaseUrl = DEFAULT_REGISTRY,
     fetchImpl = fetch,
   } = opts;
 
-  const deny = (reason, code, extra = {}) => ({ accepted: false, reason, code, ...extra });
+  const deny = (reason, code, extra = {}) =>
+    ({ accepted: false, reason, code, ...(gateId ? { gate_id: gateId } : {}), ...extra });
 
-  if (!token) return deny('No AIT presented', 'no_token');
+  if (!token) {
+    return deny('No AIT presented', 'no_token', registrationUrl ? { verify_url: registrationUrl } : {});
+  }
 
   // 1. Audience: the agent must have addressed THIS platform.
   if (audience) {
@@ -58,11 +74,18 @@ export async function verifyAgent(token, opts = {}) {
   // 2. Registry verification (signature + revocation + chain walk).
   let res;
   try {
-    res = await registryGet(registryBaseUrl, `/verify?token=${encodeURIComponent(token)}`, { fetchImpl });
+    res = await registryGet(registryBaseUrl, `/verify?token=${encodeURIComponent(token)}`, { fetchImpl, timeoutMs });
   } catch {
+    // Unreachable or timed out. Fail closed, but as infrastructure (503) — the
+    // agent's credential was never evaluated, so this must not read as a 401.
     return deny('Registry unreachable', 'registry_error');
   }
   const body = res.body || {};
+  if (res.status >= 500) {
+    // A registry 5xx is the same outage mode as a failed fetch: the credential
+    // was not evaluated. registry_error (503), never verify_failed (401).
+    return deny('Registry error', 'registry_error');
+  }
   if (res.status !== 200) {
     return deny(body?.error?.message || 'Verification request failed', body?.error?.code || 'verify_failed');
   }
@@ -102,13 +125,25 @@ export async function verifyAgent(token, opts = {}) {
   // 5. Minimum tier (optional; needs a presentation-layer fetch).
   let tier = null;
   if (minTier) {
-    const info = await enrich(agentId, token, { registryBaseUrl, fetchImpl });
+    let info;
+    try {
+      info = await enrich(agentId, token, { registryBaseUrl, fetchImpl, timeoutMs });
+    } catch {
+      // Same outage rule as step 2: an unreachable/timed-out registry during
+      // the tier fetch is infrastructure, not a tier denial. Fail closed.
+      return deny('Registry unreachable', 'registry_error', { agent_id: agentId, operator_id: operatorId });
+    }
     tier = info.tier;
     if ((TIER_RANK[tier] || 0) < (TIER_RANK[minTier] || 0)) {
+      // §7.1: a tier-based denial names the target tier (`required_tier`,
+      // canonical vocabulary) and, when advertised, the verification on-ramp
+      // (`verify_url`) — the refused party learns the fix with zero inference.
       return deny(`Operator tier '${tier || 'unknown'}' is below the required '${minTier}'`, 'insufficient_tier', {
         agent_id: agentId,
         operator_id: operatorId,
         tier,
+        required_tier: canonicalTier(minTier),
+        ...(registrationUrl ? { verify_url: registrationUrl } : {}),
       });
     }
   }
@@ -121,5 +156,6 @@ export async function verifyAgent(token, opts = {}) {
     delegation_valid: delegationValid,
     tier,
     expires_at: body.expires_at || null,
+    ...(gateId ? { gate_id: gateId } : {}),
   };
 }
