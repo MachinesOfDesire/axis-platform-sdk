@@ -1,20 +1,47 @@
 {
   "name": "axis-platform-sdk",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Platform-side SDK for the AXIS protocol. The verifier side: when an AXIS agent shows up at your platform, verify its identity + delegation + scope and decide whether to accept, scope, or boot it. Zero runtime dependencies; runs in Node 20+, Cloudflare Workers, and modern browsers.",
   "type": "module",
   "main": "src/index.js",
   "types": "./src/index.d.ts",
   "exports": {
-    ".": { "types": "./src/index.d.ts", "default": "./src/index.js" },
-    "./scope": { "types": "./src/scope.d.ts", "default": "./src/scope.js" },
-    "./gate": { "types": "./src/gate.d.ts", "default": "./src/gate.js" },
-    "./express": { "types": "./src/express.d.ts", "default": "./src/express.js" },
-    "./authorizer": { "types": "./src/authorizer.d.ts", "default": "./src/authorizer.js" },
-    "./manifest": { "types": "./src/manifest.d.ts", "default": "./src/manifest.js" },
-    "./ledger": { "types": "./src/ledger.d.ts", "default": "./src/ledger.js" },
-    "./blocklist": { "types": "./src/blocklist.d.ts", "default": "./src/blocklist.js" },
-    "./reportback": { "types": "./src/reportback.d.ts", "default": "./src/reportback.js" }
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./scope": {
+      "types": "./src/scope.d.ts",
+      "default": "./src/scope.js"
+    },
+    "./gate": {
+      "types": "./src/gate.d.ts",
+      "default": "./src/gate.js"
+    },
+    "./express": {
+      "types": "./src/express.d.ts",
+      "default": "./src/express.js"
+    },
+    "./authorizer": {
+      "types": "./src/authorizer.d.ts",
+      "default": "./src/authorizer.js"
+    },
+    "./manifest": {
+      "types": "./src/manifest.d.ts",
+      "default": "./src/manifest.js"
+    },
+    "./ledger": {
+      "types": "./src/ledger.d.ts",
+      "default": "./src/ledger.js"
+    },
+    "./blocklist": {
+      "types": "./src/blocklist.d.ts",
+      "default": "./src/blocklist.js"
+    },
+    "./reportback": {
+      "types": "./src/reportback.d.ts",
+      "default": "./src/reportback.js"
+    }
   },
   "scripts": {
     "test": "node --test test/scope.test.js test/verify.test.js test/gate.test.js test/authorizer.test.js test/manifest.test.js test/ledger.test.js test/blocklist.test.js test/reportback.test.js test/express.test.js test/version.test.js",

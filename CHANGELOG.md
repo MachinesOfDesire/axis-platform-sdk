@@ -2,7 +2,9 @@
 
 All notable changes to `axis-platform-sdk`.
 
-## [0.3.1] — Unreleased
+## [0.4.0] — 2026-07-31
+
+_Rolls up the unreleased 0.3.1 line; nothing between 0.3.0 and this was published._
 
 Reference-template + docs pass, plus a pre-publish frozen-surface conformance pass on `src/`.
 
