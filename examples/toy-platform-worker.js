@@ -8,7 +8,7 @@
  *
  * Run locally: wrangler dev examples/toy-platform-worker.js
  */
-import { SwitchAuthorizer, denialResponse } from '../src/index.js';
+import { SwitchAuthorizer, buildAccessDocument, denialResponse } from '../src/index.js';
 
 const AUDIENCE = 'comments.demo-platform.example';
 
@@ -16,6 +16,7 @@ const AUDIENCE = 'comments.demo-platform.example';
 const door = new SwitchAuthorizer({
   audience: AUDIENCE,
   defaultAllow: false,
+  registrationUrl: 'https://signup.axisprime.ai/signup', // emitted as verify_url on §7.1 denials
   gates: {
     'content:comment': {
       enabled: true,
@@ -46,13 +47,12 @@ export default {
     }
 
     // Publish our door policy so AIT issuers know our audience + requirements.
+    // Generated from the enforced `door` policy (SPEC §7.2) — no drift possible.
     if (url.pathname === '/.well-known/axis-access') {
-      return Response.json({
-        axis_version: '0.3',
-        platform_id: AUDIENCE,
-        audience: AUDIENCE,
-        access_policy: { minimum_verification_level: 'email', required_scopes: ['content:comment'], allow_unverified: false },
-      });
+      return Response.json(buildAccessDocument(door.policy, {
+        platformId: AUDIENCE,
+        details: { 'content:comment': { description: 'Post a comment', method: 'POST', path: '/comment' } },
+      }));
     }
 
     return new Response('AXIS verifier demo. POST /comment with an AIT to get in.\n', { status: 200 });

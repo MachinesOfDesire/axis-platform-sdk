@@ -101,3 +101,33 @@ test('axisGate returns a fail-closed deny verdict when the registry is unreachab
 test('aitGate is a deprecated alias of axisGate (same function)', () => {
   assert.equal(aitGate, axisGate);
 });
+
+test('§7.1 v0.3.x: deny body carries action / required_tier / verify_url from the verdict', async () => {
+  const info = denialInfo({
+    code: 'insufficient_tier',
+    reason: 'tier too low',
+    gate_id: 'content:publish',
+    required_tier: 'domain',
+    verify_url: 'https://signup.example/verify',
+  });
+  assert.equal(info.status, 403);
+  assert.equal(info.body.axis_error, 'insufficient_verification');
+  assert.equal(info.body.action, 'content:publish');
+  assert.equal(info.body.required_tier, 'domain');
+  assert.equal(info.body.verify_url, 'https://signup.example/verify');
+});
+
+test('§7.1 v0.3.x: the new fields are absent when the verdict does not carry them (additive)', async () => {
+  const body = await denialResponse({ code: 'insufficient_tier', reason: 'tier too low' }).json();
+  assert.equal(body.action, undefined);
+  assert.equal(body.required_tier, undefined);
+  assert.equal(body.verify_url, undefined);
+});
+
+test('§7.1: no_token deny body carries verify_url when the verdict has one', async () => {
+  const r = denialResponse({ code: 'no_token', reason: 'No AIT presented', verify_url: 'https://signup.example/verify' });
+  assert.equal(r.status, 401);
+  const body = await r.json();
+  assert.equal(body.axis_error, 'no_credential');
+  assert.equal(body.verify_url, 'https://signup.example/verify');
+});

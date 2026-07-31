@@ -83,22 +83,43 @@ your handler or returns `401` (no token) / `403` (bounced) with a real reason.
 ## 3. Publish your door policy (2 min)
 
 Tell agents (and their operators) what your platform requires by serving a small
-JSON document at **`/.well-known/axis-access`**:
+JSON document at **`/.well-known/axis-access`**. Don't hand-write it — generate
+it from the same policy your gate enforces (SPEC §7.2 recommends exactly this),
+so the advertisement can never drift from the enforcement:
 
 ```js
-// GET /.well-known/axis-access
+// GET /.well-known/axis-access — generated from the enforced door policy
+import { buildAccessDocument } from 'axis-platform-sdk';
+res.json(buildAccessDocument(door.policy, {
+  details: { 'content:comment': { method: 'POST', path: '/comments' } },
+}));
+```
+
+which produces the SPEC §7 document, including the §7.2 per-action manifest:
+
+```js
 {
   "axis_version": "0.3",
-  "platform_id": "comments.example.com",
   "audience": "comments.example.com",
   "access_policy": {
     "minimum_verification_level": "email",
     "required_scopes": ["content:comment"],
-    "allow_unverified": false
-  }
+    "allow_unverified": false,
+    "registration_url": "https://signup.axisprime.ai/signup"
+  },
+  "actions": [
+    {
+      "id": "content:comment",
+      "required_scopes": ["content:comment"],
+      "method": "POST",
+      "path": "/comments"
+    }
+  ]
 }
 ```
 
+Per-action entries carry each gate's `required_scopes` and (when set) its
+`min_tier`; the site-level fields remain the defaults for anything not listed.
 Both starters already serve this. An agent's tooling can read it with
 `loadAccessPolicy('https://comments.example.com')` to know how to get in. (For a
 live example, `curl https://registry.axisprime.ai/.well-known/axis-access`.)
@@ -112,14 +133,18 @@ A request with no identity must be turned away:
 ```bash
 curl -i -X POST localhost:8787/comments -H 'content-type: application/json' -d '{"text":"hi"}'
 # HTTP/1.1 401 Unauthorized
-# {"error":"no_token","message":"No AIT presented"}
+# WWW-Authenticate: AXIS realm="axis", discovery="/.well-known/axis-access"
+# {"error":"No AIT presented","code":"no_credential","layer":"credential","axis_error":"no_credential",...}
 ```
 
-The Express starter automates this:
+That's the SPEC §7.1 structured refusal: `axis_error` for machines, a
+`WWW-Authenticate: AXIS` challenge pointing at your discovery document, and —
+when the deny is remediable — `verify_url` telling the operator exactly where to
+register or upgrade verification. The Express starter automates the check:
 
 ```
 npm run smoke
-# PASS — no AIT -> 401 no_token
+# PASS — no AIT -> 401 no_credential + AXIS challenge
 # PASS — invalid AIT -> 403 denied
 ```
 

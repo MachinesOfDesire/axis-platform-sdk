@@ -33,6 +33,8 @@ import express from 'express';
 import {
   SwitchAuthorizer,
   verifyAgent,
+  buildAccessDocument,
+  denialInfo,
   AccessLedger,
   Blocklist,
   enrich,
@@ -43,6 +45,9 @@ import { extractToken } from 'axis-platform-sdk/express';
 // --- your platform's identity + policy --------------------------------------
 const AUDIENCE = process.env.AXIS_AUDIENCE || 'comments.demo-platform.example';
 const PLATFORM_ID = process.env.AXIS_PLATFORM_ID || 'axis:demo-platform:door'; // attestor id on boot-reports
+// Where a refused operator goes to register / upgrade verification. Published as
+// access_policy.registration_url AND emitted as `verify_url` on §7.1 denials.
+const REGISTRATION_URL = process.env.AXIS_REGISTRATION_URL || 'https://signup.axisprime.ai/signup';
 const PORT = Number(process.env.PORT || 8787);
 // const REPUTATION_URL = process.env.AXIS_REPUTATION_URL; // OFF by default
 
@@ -73,6 +78,7 @@ function mirrorToCloud(verdict, meta) {
 const door = new SwitchAuthorizer({
   audience: AUDIENCE,
   defaultAllow: false,
+  registrationUrl: REGISTRATION_URL,
   gates: {
     'content:comment': {
       enabled: true,
@@ -110,20 +116,33 @@ app.post('/comments', async (req, res) => {
   if (CLOUD_URL) mirrorToCloud(verdict, arrivalMeta);
 
   if (!verdict.accepted) {
-    const status = verdict.code === 'no_token' ? 401 : 403;
-    return res.status(status).json({ error: verdict.code || 'denied', message: verdict.reason });
+    // SPEC §7.1 deny shape: 401 + WWW-Authenticate challenge for credential
+    // failures, 403 for scope/tier/policy, 503 for registry outage. The body
+    // carries axis_error, missing_scopes, action, required_tier, verify_url.
+    const { status, body, headers } = denialInfo(verdict);
+    res.set(headers);
+    return res.status(status).json(body);
   }
   return res.json({ ok: true, posted_by: verdict.agent_id, operator: verdict.operator_id, scope: verdict.effective_scope, comment: req.body?.text || '' });
 });
 
 // --- publish your door policy so AIT issuers know your audience + requirements
+// GENERATED from the enforced `door` policy (SPEC §7.2 recommends this), so the
+// published document and the gate can never drift. Enforced fields (id,
+// required_scopes, min_tier) come from the policy; advisory fields (method,
+// path, description, responses) are supplied here.
 app.get('/.well-known/axis-access', (_req, res) => {
-  res.json({
-    axis_version: '0.3',
-    platform_id: AUDIENCE,
-    audience: AUDIENCE,
-    access_policy: { minimum_verification_level: 'email', required_scopes: ['content:comment'], allow_unverified: false },
-  });
+  res.json(buildAccessDocument(door.policy, {
+    platformId: AUDIENCE,
+    details: {
+      'content:comment': {
+        description: 'Post a comment',
+        method: 'POST',
+        path: '/comments',
+        responses: { '200': 'ok', '401': 'no or invalid AIT (SPEC 7.1 body)', '403': 'insufficient tier or scope (SPEC 7.1 body)' },
+      },
+    },
+  }));
 });
 
 // --- admin: recent arrivals (enriched for display) --------------------------

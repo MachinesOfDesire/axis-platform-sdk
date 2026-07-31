@@ -5,7 +5,7 @@
  * `axis-platform-sdk/express`, then checks the two deny paths. Both are resolved
  * locally by the gate (no network, no live registry needed): a missing token and
  * a malformed AIT are both rejected before any registry call.
- *   - no AIT          -> 401 no_token
+ *   - no AIT          -> 401 no_credential (§7.1 body + WWW-Authenticate: AXIS)
  *   - an invalid AIT  -> 403 (bounced)
  *
  * The accept path needs a real delegated AIT from an onboarded agent (see the
@@ -42,10 +42,14 @@ const check = (name, cond, detail = '') => {
 // assertion on Windows when the fetch keep-alive pool is still up).
 const noKeepAlive = { 'content-type': 'application/json', connection: 'close' };
 
-// 1. No AIT presented -> 401 no_token.
+// 1. No AIT presented -> 401 with the §7.1 body (code no_credential + challenge).
 let r = await fetch(`${base}/comments`, { method: 'POST', headers: noKeepAlive, body: '{}' });
 let b = await r.json().catch(() => ({}));
-check('no AIT -> 401 no_token', r.status === 401 && b.error === 'no_token', `(got ${r.status} ${b.error})`);
+check(
+  'no AIT -> 401 no_credential + AXIS challenge',
+  r.status === 401 && b.code === 'no_credential' && (r.headers.get('www-authenticate') || '').startsWith('AXIS'),
+  `(got ${r.status} ${b.code})`
+);
 
 // 2. An invalid AIT -> 403 (bounced; reason comes from the registry/decode).
 r = await fetch(`${base}/comments`, {

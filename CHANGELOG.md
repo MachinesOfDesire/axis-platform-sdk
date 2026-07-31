@@ -6,6 +6,53 @@ All notable changes to `axis-platform-sdk`.
 
 Reference-template + docs pass, plus a pre-publish frozen-surface conformance pass on `src/`.
 
+### Added — §7.1 v0.3.x refusal fields (`required_tier` / `verify_url`) + action-aware verdicts
+- **The verdict is no longer action-blind.** `verifyAgent` accepts `gateId` and
+  `registrationUrl`; `SwitchAuthorizer` threads each gate's id, its `minTier`, and the
+  policy's new `registrationUrl` field through to the verdict. Deny verdicts carry
+  `gate_id`; tier-based denials carry `required_tier` (always the canonical vocabulary
+  `email | domain | kyc | kyb`, even when the gate config uses a legacy alias); denials
+  remediable by verification (`no_token`, `insufficient_tier`) carry `verify_url`
+  sourced from the platform's advertised `registration_url` (SPEC §7.1).
+- **`denialInfo` / `denialResponse` emit the new §7.1 body fields** — `action` (the
+  refused gate/action id), `required_tier`, and `verify_url` — whenever the verdict
+  carries them. Strictly additive: consumers that predate the fields ignore them, and
+  their absence remains valid.
+
+### Added — §7.2 per-action `actions[]` manifest generator
+- **`buildAccessDocument(policy, opts)` / `buildActionsManifest(policy, opts)`** (new
+  `axis-platform-sdk/manifest` subpath, also on the main entry) generate the
+  `/.well-known/axis-access` document — including the §7.2 per-action `actions[]`
+  manifest — FROM the enforced `SwitchAuthorizer` policy, per the §7.2 generation
+  recommendation. Enforced fields (`id`, `required_scopes`, canonicalized `min_tier`)
+  derive from the gates; advisory fields (`method`, `path`, `description`, `auth`,
+  `request`, `responses`) come from the caller's `details` map; disabled gates are
+  omitted and enforced operator allow/block lists are not republished. Both shipped
+  templates and both reference examples now serve the generated document instead of a
+  second hand-written literal.
+
+### Fixed — registry-outage unification, fetch timeout, tier emission
+- **One outage mode.** A registry **5xx response** now denies as `registry_error`
+  (503, retryable) exactly like a thrown fetch, instead of `verify_failed` (401 +
+  challenge) — an outage must not tell the agent its credential is bad. 4xx responses
+  still map to `verify_failed` (the request was actually evaluated). A registry
+  failure during the tier (presentation-layer) fetch also maps to `registry_error`
+  instead of throwing.
+- **Registry calls now carry a timeout** (`timeoutMs`, default 5000 ms, `0` disables)
+  via `AbortSignal.timeout`, so a hanging registry cannot block the platform's request
+  path; timeout ⇒ `registry_error`/503, fail closed. Exposed on `verifyAgent`,
+  `SwitchAuthorizer.authorize` ctx, `registryGet`, and `enrich`;
+  `DEFAULT_REGISTRY_TIMEOUT_MS` exported.
+- **Tier vocabulary: aliases in, never out.** New `canonicalTier()` export; `pickTier`
+  (and therefore `verdict.tier` / `enrich().tier`) now normalizes registry-reported
+  legacy aliases (`kyb_individual` → `kyc`, `kyb_organization`/`kyb_business` → `kyb`)
+  to the canonical ladder. Legacy values remain accepted as input in `minTier` configs
+  and `TIER_RANK`; wire-facing emissions (`required_tier`, `min_tier`, `tier`) are
+  always canonical.
+- **The Express reference template's deny path now uses `denialInfo`** (§7.1 body +
+  challenge header) instead of a hand-rolled `{ error, message }` body, and its smoke
+  test asserts the §7.1 shape.
+
 ### Changed — protocol conformance (pre-publish freeze)
 - **Verification tiers corrected to the four bare method names `email | domain | kyc | kyb`**
   (pre-v0.3-ratification vocabulary correction in the protocol spec, superseding the
