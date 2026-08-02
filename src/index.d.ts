@@ -400,3 +400,115 @@ export function blockAndReport(
 ): Promise<{ blocked: boolean; agent_id: string; report: ReportResult }>;
 
 export const DEFAULT_REPUTATION_URL: string | null;
+
+// --- Web Bot Auth (inbound HTTP Message Signature verification) ---
+
+/** A request shape the Web Bot Auth verifier accepts: a WHATWG Request, or any
+ *  object with `method`, an absolute `url`, and `headers`. */
+export interface SignedRequestLike {
+  method?: string;
+  url: string;
+  headers: Headers | Map<string, string> | Record<string, string | string[]>;
+}
+
+/** Verdict returned by verifyWebBotAuth. `accepted: true` means the request
+ *  really came from the holder of the key published at `signature_agent`. It
+ *  says nothing about what that party is allowed to do — that is verifyAgent. */
+export interface WebBotAuthVerdict {
+  accepted: boolean;
+  reason?: string;
+  /** wba_absent | wba_malformed | wba_no_tagged_signature | wba_unsupported_alg
+   *  | wba_expired | wba_not_yet_valid | wba_agent_missing | wba_agent_unsigned
+   *  | wba_agent_not_allowed | wba_covered_component_missing | wba_directory_error
+   *  | wba_key_not_found | wba_unsupported_key | wba_keyid_mismatch
+   *  | wba_agent_type_unsupported | wba_verify_error | wba_bad_signature */
+  code?: string;
+  label?: string;
+  keyid?: string | null;
+  alg?: string | null;
+  created?: number | null;
+  expires?: number | null;
+  signature_agent?: string | null;
+  /** How the signer said its keys are published: `directory` (the well-known
+   *  path), `jwks_uri`, or `cimd`. Only the first two are verified. */
+  signature_agent_type?: string | null;
+  /** True for infrastructure failures (directory unreachable, crypto error).
+   *  Never means the caller's signature was bad. */
+  retryable?: boolean;
+}
+
+export interface WebBotAuthOptions {
+  allowedAgents?: string[] | null;
+  directoryUrl?: string | null;
+  skewSeconds?: number;
+  maxAgeSeconds?: number | null;
+  requireExpires?: boolean;
+  now?: number;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+  cache?: { get(url: string): any; set(url: string, keys: object[]): any } | null;
+}
+
+export interface WebBotAuthGateOptions {
+  /** 'either' (default) — a valid signature OR a valid AIT admits.
+   *  'axis'  — AXIS only; the signature is recorded but never sufficient.
+   *  'both'  — require both. The right default for anything that writes. */
+  mode?: 'either' | 'axis' | 'both';
+  verifyAxis?: ((request: SignedRequestLike) => Promise<Verdict>) | null;
+  webBotAuth?: WebBotAuthOptions;
+}
+
+export interface WebBotAuthGateVerdict extends Verdict {
+  web_bot_auth: WebBotAuthVerdict;
+  axis: Verdict | null;
+}
+
+export function verifyWebBotAuth(
+  request: SignedRequestLike,
+  opts?: WebBotAuthOptions,
+): Promise<WebBotAuthVerdict>;
+
+export function webBotAuthGate(
+  request: SignedRequestLike,
+  opts?: WebBotAuthGateOptions,
+): Promise<WebBotAuthGateVerdict>;
+
+export function fetchKeyDirectory(
+  origin: string,
+  opts?: { fetchImpl?: typeof fetch; timeoutMs?: number; cache?: object | null },
+): Promise<{ ok: true; keys: object[]; cached?: boolean } | { ok: false; error: string }>;
+
+export function jwkThumbprint(jwk: { crv: string; kty: string; x: string }): Promise<string>;
+export function parseSignatureInput(header: string): Array<{
+  label: string;
+  raw: string;
+  components: string[];
+  params: Record<string, string | number | boolean>;
+}>;
+export function parseSignatureHeader(header: string): Map<string, Uint8Array>;
+/** Parse a structured-field Dictionary whose members are bare items with
+ *  optional parameters — the shape `Signature-Agent` uses. */
+export function parseDictionary(header: string): Map<
+  string,
+  { item: { v: string | number | boolean; t: string }; params: Array<[string, { v: any; t: string }]> }
+>;
+/** Resolve a `Signature-Agent` header to the URI its keys are published at.
+ *  Handles both the bare-String and Dictionary forms; in the Dictionary form
+ *  the member is named by the covered component's `;key="…"`, or failing that
+ *  by the signature's own label. `type` is `directory` unless stated. */
+export function resolveSignatureAgent(
+  header: string,
+  entry: { label: string; components: string[] },
+): { uri: string; type: string } | null;
+export function buildSignatureBase(
+  components: string[],
+  signatureParamsRaw: string,
+  req: { method?: string; url: URL; headers: any },
+): { ok: true; base: string } | { ok: false; missing: string };
+export function headerValue(headers: any, name: string): string | null;
+
+export const DIRECTORY_PATH: string;
+export const WEB_BOT_AUTH_TAG: string;
+export const SUPPORTED_ALG: string;
+export const DEFAULT_SKEW_SECONDS: number;
+export const DEFAULT_DIRECTORY_TIMEOUT_MS: number;

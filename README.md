@@ -287,6 +287,96 @@ provenance knobs slot into the same gate when they land.
 
 ---
 
+## Web Bot Auth: verifying *which bot*, not *what it may do*
+
+Web Bot Auth is an IETF-draft standard for proving which bot is making an HTTP
+request: the caller signs it with an Ed25519 key using HTTP Message Signatures
+(RFC 9421) and names its key directory in a `Signature-Agent` header. Edge
+providers verify this at their own front door — which helps only sites behind
+that edge. If you are not behind one, you have no verification story at all.
+
+This SDK is that story:
+
+```js
+import { verifyWebBotAuth } from 'axis-platform-sdk/webbotauth';
+
+const v = await verifyWebBotAuth(request);
+if (v.accepted) {
+  // The request really came from the holder of the key published at
+  // v.signature_agent. Log it, rate-limit it, serve it differently.
+}
+```
+
+**What it proves, and what it does not.** A valid signature identifies the
+*software vendor* — "this really is that crawler." It says nothing about **who
+the agent is acting for**, **what it may do**, or **whether that permission can
+be withdrawn**. Those are `verifyAgent`'s job:
+
+| Question | Answered by |
+|---|---|
+| Is this really who it claims to be? | `verifyWebBotAuth` |
+| May this party do this thing, and can I revoke it? | `verifyAgent` |
+
+Neither substitutes for the other. Use `webBotAuthGate` to combine them:
+
+```js
+import { webBotAuthGate } from 'axis-platform-sdk/webbotauth';
+import { verifyAgent } from 'axis-platform-sdk';
+
+const v = await webBotAuthGate(request, {
+  mode: 'either',                       // 'either' | 'axis' | 'both'
+  verifyAxis: (req) => verifyAgent(extractToken(req), { audience: 'my-platform' }),
+});
+```
+
+- **`either`** (default) — a valid signature *or* a valid AIT admits. Widest
+  door: admit well-known crawlers alongside AXIS agents.
+- **`axis`** — AXIS only. A signature is still recorded as evidence, but never
+  sufficient, because it carries no authority.
+- **`both`** — require both. The right default for anything that writes.
+
+### Hardening you get for free
+
+- `keyid` is checked against the **JWK thumbprint** of the published key, so a
+  directory cannot name one key and publish another.
+- A present `Signature-Agent` **must itself be covered by the signature** — an
+  intermediary cannot rewrite it to redirect key discovery.
+- Both `Signature-Agent` forms are understood — the bare String
+  (`"https://signer.example"`) and the Dictionary
+  (`agent2="https://signer.example"`). A member declaring `type=cimd` points at
+  an agent card rather than a key directory, and is refused rather than fetched
+  and misread.
+- `allowedAgents` / `directoryUrl` pin who you will fetch keys from.
+- `expires` is required by default; `maxAgeSeconds` caps replay of stale
+  signatures.
+- **A directory outage is never a credential failure.** Unreachable, timed out,
+  or non-2xx deny as `wba_directory_error` with `retryable: true` — the same
+  posture this SDK takes toward registry outages.
+
+### Tested against someone else's implementation
+
+Signing and verifying with your own key proves self-consistency, not
+interoperability: a signature base that is wrong in a way your signer shares
+round-trips perfectly. So the suite also replays the Web Bot Auth test vectors
+published by the [Cloudflare Research reference
+implementation](https://github.com/cloudflareresearch/web-bot-auth), which fail
+if this SDK's reading of RFC 9421 diverges from anyone else's. They did fail,
+twice, before the reading was corrected.
+
+```bash
+npm run interop:live
+```
+
+replays the same vectors against real key directories on the public internet and
+checks that each published `kid` really is the RFC 8037 thumbprint this SDK
+computes — a mismatch there would make every signature from that signer fail.
+It stays out of `npm test` because someone else's outage is not a defect here.
+
+Only Ed25519 is verified. Web Bot Auth inherits the IANA HTTP Message Signature
+algorithm registry and the drafts permit more, but Ed25519 is what production
+signers publish, and narrowing to it keeps this dependency-free on WebCrypto.
+Anything else is refused as `wba_unsupported_alg` rather than ignored.
+
 ## Where it sits
 
 ```

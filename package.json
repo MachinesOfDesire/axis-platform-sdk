@@ -41,10 +41,15 @@
     "./reportback": {
       "types": "./src/reportback.d.ts",
       "default": "./src/reportback.js"
+    },
+    "./webbotauth": {
+      "types": "./src/webbotauth.d.ts",
+      "default": "./src/webbotauth.js"
     }
   },
   "scripts": {
-    "test": "node --test test/scope.test.js test/verify.test.js test/gate.test.js test/authorizer.test.js test/manifest.test.js test/ledger.test.js test/blocklist.test.js test/reportback.test.js test/express.test.js test/version.test.js",
+    "test": "node --test test/scope.test.js test/verify.test.js test/gate.test.js test/authorizer.test.js test/manifest.test.js test/ledger.test.js test/blocklist.test.js test/reportback.test.js test/express.test.js test/webbotauth.test.js test/webbotauth.interop.test.js test/version.test.js",
+    "interop:live": "node scripts/interop-live.mjs",
     "prepack": "node -e \"require('fs').rmSync('templates/node-express/node_modules',{recursive:true,force:true})\""
   },
   "keywords": [
