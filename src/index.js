@@ -17,6 +17,25 @@ export { enrich, loadAccessPolicy, registryGet, pickTier, canonicalTier, TIER_RA
 export { buildActionsManifest, buildAccessDocument } from './manifest.js';
 export { decodeAitPayload } from './decode.js';
 
+// --- Web Bot Auth (inbound HTTP Message Signature verification) ---
+// Answers "is this really that bot?"; verifyAgent answers "may this party act?".
+// The two compose — see webBotAuthGate.
+export {
+  verifyWebBotAuth,
+  webBotAuthGate,
+  fetchKeyDirectory,
+  jwkThumbprint,
+  parseSignatureInput,
+  parseSignatureHeader,
+  buildSignatureBase,
+  headerValue,
+  DIRECTORY_PATH,
+  WEB_BOT_AUTH_TAG,
+  SUPPORTED_ALG,
+  DEFAULT_SKEW_SECONDS,
+  DEFAULT_DIRECTORY_TIMEOUT_MS,
+} from './webbotauth.js';
+
 // --- Stateful platform store (the "who showed up / who's blocked" half) ---
 export { AccessLedger, MemoryLedgerStore, loggedGate, recordEntry } from './ledger.js';
 export { Blocklist, MemoryBlocklistStore, gatedWithBlocklist } from './blocklist.js';

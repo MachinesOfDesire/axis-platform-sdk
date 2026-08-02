@@ -400,3 +400,98 @@ export function blockAndReport(
 ): Promise<{ blocked: boolean; agent_id: string; report: ReportResult }>;
 
 export const DEFAULT_REPUTATION_URL: string | null;
+
+// --- Web Bot Auth (inbound HTTP Message Signature verification) ---
+
+/** A request shape the Web Bot Auth verifier accepts: a WHATWG Request, or any
+ *  object with `method`, an absolute `url`, and `headers`. */
+export interface SignedRequestLike {
+  method?: string;
+  url: string;
+  headers: Headers | Map<string, string> | Record<string, string | string[]>;
+}
+
+/** Verdict returned by verifyWebBotAuth. `accepted: true` means the request
+ *  really came from the holder of the key published at `signature_agent`. It
+ *  says nothing about what that party is allowed to do — that is verifyAgent. */
+export interface WebBotAuthVerdict {
+  accepted: boolean;
+  reason?: string;
+  /** wba_absent | wba_malformed | wba_no_tagged_signature | wba_unsupported_alg
+   *  | wba_expired | wba_not_yet_valid | wba_agent_missing | wba_agent_unsigned
+   *  | wba_agent_not_allowed | wba_covered_component_missing | wba_directory_error
+   *  | wba_key_not_found | wba_unsupported_key | wba_keyid_mismatch
+   *  | wba_verify_error | wba_bad_signature */
+  code?: string;
+  label?: string;
+  keyid?: string | null;
+  alg?: string | null;
+  created?: number | null;
+  expires?: number | null;
+  signature_agent?: string | null;
+  /** True for infrastructure failures (directory unreachable, crypto error).
+   *  Never means the caller's signature was bad. */
+  retryable?: boolean;
+}
+
+export interface WebBotAuthOptions {
+  allowedAgents?: string[] | null;
+  directoryUrl?: string | null;
+  skewSeconds?: number;
+  maxAgeSeconds?: number | null;
+  requireExpires?: boolean;
+  now?: number;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+  cache?: { get(url: string): any; set(url: string, keys: object[]): any } | null;
+}
+
+export interface WebBotAuthGateOptions {
+  /** 'either' (default) — a valid signature OR a valid AIT admits.
+   *  'axis'  — AXIS only; the signature is recorded but never sufficient.
+   *  'both'  — require both. The right default for anything that writes. */
+  mode?: 'either' | 'axis' | 'both';
+  verifyAxis?: ((request: SignedRequestLike) => Promise<Verdict>) | null;
+  webBotAuth?: WebBotAuthOptions;
+}
+
+export interface WebBotAuthGateVerdict extends Verdict {
+  web_bot_auth: WebBotAuthVerdict;
+  axis: Verdict | null;
+}
+
+export function verifyWebBotAuth(
+  request: SignedRequestLike,
+  opts?: WebBotAuthOptions,
+): Promise<WebBotAuthVerdict>;
+
+export function webBotAuthGate(
+  request: SignedRequestLike,
+  opts?: WebBotAuthGateOptions,
+): Promise<WebBotAuthGateVerdict>;
+
+export function fetchKeyDirectory(
+  origin: string,
+  opts?: { fetchImpl?: typeof fetch; timeoutMs?: number; cache?: object | null },
+): Promise<{ ok: true; keys: object[]; cached?: boolean } | { ok: false; error: string }>;
+
+export function jwkThumbprint(jwk: { crv: string; kty: string; x: string }): Promise<string>;
+export function parseSignatureInput(header: string): Array<{
+  label: string;
+  raw: string;
+  components: string[];
+  params: Record<string, string | number | boolean>;
+}>;
+export function parseSignatureHeader(header: string): Map<string, Uint8Array>;
+export function buildSignatureBase(
+  components: string[],
+  signatureParamsRaw: string,
+  req: { method?: string; url: URL; headers: any },
+): { ok: true; base: string } | { ok: false; missing: string };
+export function headerValue(headers: any, name: string): string | null;
+
+export const DIRECTORY_PATH: string;
+export const WEB_BOT_AUTH_TAG: string;
+export const SUPPORTED_ALG: string;
+export const DEFAULT_SKEW_SECONDS: number;
+export const DEFAULT_DIRECTORY_TIMEOUT_MS: number;

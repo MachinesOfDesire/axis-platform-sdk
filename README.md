@@ -287,6 +287,67 @@ provenance knobs slot into the same gate when they land.
 
 ---
 
+## Web Bot Auth: verifying *which bot*, not *what it may do*
+
+Web Bot Auth is an IETF-draft standard for proving which bot is making an HTTP
+request: the caller signs it with an Ed25519 key using HTTP Message Signatures
+(RFC 9421) and names its key directory in a `Signature-Agent` header. Edge
+providers verify this at their own front door — which helps only sites behind
+that edge. If you are not behind one, you have no verification story at all.
+
+This SDK is that story:
+
+```js
+import { verifyWebBotAuth } from 'axis-platform-sdk/webbotauth';
+
+const v = await verifyWebBotAuth(request);
+if (v.accepted) {
+  // The request really came from the holder of the key published at
+  // v.signature_agent. Log it, rate-limit it, serve it differently.
+}
+```
+
+**What it proves, and what it does not.** A valid signature identifies the
+*software vendor* — "this really is that crawler." It says nothing about **who
+the agent is acting for**, **what it may do**, or **whether that permission can
+be withdrawn**. Those are `verifyAgent`'s job:
+
+| Question | Answered by |
+|---|---|
+| Is this really who it claims to be? | `verifyWebBotAuth` |
+| May this party do this thing, and can I revoke it? | `verifyAgent` |
+
+Neither substitutes for the other. Use `webBotAuthGate` to combine them:
+
+```js
+import { webBotAuthGate } from 'axis-platform-sdk/webbotauth';
+import { verifyAgent } from 'axis-platform-sdk';
+
+const v = await webBotAuthGate(request, {
+  mode: 'either',                       // 'either' | 'axis' | 'both'
+  verifyAxis: (req) => verifyAgent(extractToken(req), { audience: 'my-platform' }),
+});
+```
+
+- **`either`** (default) — a valid signature *or* a valid AIT admits. Widest
+  door: admit well-known crawlers alongside AXIS agents.
+- **`axis`** — AXIS only. A signature is still recorded as evidence, but never
+  sufficient, because it carries no authority.
+- **`both`** — require both. The right default for anything that writes.
+
+### Hardening you get for free
+
+- `keyid` is checked against the **JWK thumbprint** of the published key, so a
+  directory cannot name one key and publish another.
+- A present `Signature-Agent` **must itself be covered by the signature** — an
+  intermediary cannot rewrite it to redirect key discovery.
+- `allowedAgents` / `directoryUrl` pin who you will fetch keys from.
+- `expires` is required by default; `maxAgeSeconds` caps replay of stale
+  signatures.
+- **A directory outage is never a credential failure.** Unreachable, timed out,
+  or non-2xx deny as `wba_directory_error` with `retryable: true` — the same
+  posture this SDK takes toward registry outages.
+
 ## Where it sits
 
 ```

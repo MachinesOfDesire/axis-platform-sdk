@@ -2,6 +2,56 @@
 
 All notable changes to `axis-platform-sdk`.
 
+## [Unreleased]
+
+### Added — Web Bot Auth inbound verification (`axis-platform-sdk/webbotauth`)
+
+Verify that an inbound request really came from the bot it claims to be, using
+HTTP Message Signatures (RFC 9421) as specified by the Web Bot Auth draft.
+
+- **`verifyWebBotAuth(request, opts)`** — parses `Signature` / `Signature-Input`,
+  selects the signature tagged `web-bot-auth`, rebuilds the RFC 9421 signature
+  base, fetches the signer's key directory from
+  `/.well-known/http-message-signatures-directory`, and checks the Ed25519
+  signature. Zero new dependencies; uses WebCrypto, so it runs on Node 20+,
+  Cloudflare Workers, and modern browsers like the rest of the SDK.
+- **`webBotAuthGate(request, opts)`** — composes Web Bot Auth with
+  `verifyAgent`. Three postures: `either` (a valid signature *or* a valid AIT
+  admits), `axis` (AXIS only; a signature is recorded but never sufficient), and
+  `both` (require both — the right default for anything that writes).
+- Helpers exported for platforms that need the pieces: `fetchKeyDirectory`,
+  `jwkThumbprint`, `parseSignatureInput`, `parseSignatureHeader`,
+  `buildSignatureBase`, `headerValue`.
+
+Verification hardening beyond the minimum:
+
+- **`keyid` is checked against the JWK thumbprint** of the published key
+  (RFC 8037 §A.3), so a directory cannot name one key and publish another.
+- **A present `Signature-Agent` header must itself be covered by the
+  signature** — otherwise an intermediary could rewrite it and redirect key
+  discovery.
+- **`allowedAgents` / `directoryUrl`** let a platform pin who it will fetch keys
+  from, rather than trusting whatever the caller names.
+- **Freshness** via `expires` (required by default) and an optional
+  `maxAgeSeconds` ceiling on `created`.
+- **A directory outage is never a credential failure.** Unreachable, timed out,
+  or non-2xx all deny as `wba_directory_error` with `retryable: true` — the same
+  posture `verifyAgent` takes toward registry outages. A caller is never told its
+  signature is bad because someone else's server was down.
+
+**What this does and does not prove.** A valid signature identifies the
+*software vendor* — "this really is that crawler". It carries no statement about
+who the agent acts for, what it may do, or whether that can be withdrawn. Those
+remain `verifyAgent`'s job. The two answer different questions and compose.
+
+### Fixed
+
+- **`SDK_VERSION` reported `0.3.1` while the package was `0.4.0`.** The 0.4.0
+  release bumped `package.json` but not the runtime constant, so every outbound
+  registry request from 0.4.0 advertised the wrong version in
+  `X-AXIS-SDK-Version`. `test/version.test.js` had been failing on `main` since
+  that release. The constant now matches.
+
 ## [0.4.0] — 2026-07-31
 
 _Rolls up the unreleased 0.3.1 line; nothing between 0.3.0 and this was published._
