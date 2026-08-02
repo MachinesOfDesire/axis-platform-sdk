@@ -421,7 +421,7 @@ export interface WebBotAuthVerdict {
    *  | wba_expired | wba_not_yet_valid | wba_agent_missing | wba_agent_unsigned
    *  | wba_agent_not_allowed | wba_covered_component_missing | wba_directory_error
    *  | wba_key_not_found | wba_unsupported_key | wba_keyid_mismatch
-   *  | wba_verify_error | wba_bad_signature */
+   *  | wba_agent_type_unsupported | wba_verify_error | wba_bad_signature */
   code?: string;
   label?: string;
   keyid?: string | null;
@@ -429,6 +429,9 @@ export interface WebBotAuthVerdict {
   created?: number | null;
   expires?: number | null;
   signature_agent?: string | null;
+  /** How the signer said its keys are published: `directory` (the well-known
+   *  path), `jwks_uri`, or `cimd`. Only the first two are verified. */
+  signature_agent_type?: string | null;
   /** True for infrastructure failures (directory unreachable, crypto error).
    *  Never means the caller's signature was bad. */
   retryable?: boolean;
@@ -483,6 +486,20 @@ export function parseSignatureInput(header: string): Array<{
   params: Record<string, string | number | boolean>;
 }>;
 export function parseSignatureHeader(header: string): Map<string, Uint8Array>;
+/** Parse a structured-field Dictionary whose members are bare items with
+ *  optional parameters — the shape `Signature-Agent` uses. */
+export function parseDictionary(header: string): Map<
+  string,
+  { item: { v: string | number | boolean; t: string }; params: Array<[string, { v: any; t: string }]> }
+>;
+/** Resolve a `Signature-Agent` header to the URI its keys are published at.
+ *  Handles both the bare-String and Dictionary forms; in the Dictionary form
+ *  the member is named by the covered component's `;key="…"`, or failing that
+ *  by the signature's own label. `type` is `directory` unless stated. */
+export function resolveSignatureAgent(
+  header: string,
+  entry: { label: string; components: string[] },
+): { uri: string; type: string } | null;
 export function buildSignatureBase(
   components: string[],
   signatureParamsRaw: string,

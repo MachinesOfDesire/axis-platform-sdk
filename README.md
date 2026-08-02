@@ -341,12 +341,41 @@ const v = await webBotAuthGate(request, {
   directory cannot name one key and publish another.
 - A present `Signature-Agent` **must itself be covered by the signature** — an
   intermediary cannot rewrite it to redirect key discovery.
+- Both `Signature-Agent` forms are understood — the bare String
+  (`"https://signer.example"`) and the Dictionary
+  (`agent2="https://signer.example"`). A member declaring `type=cimd` points at
+  an agent card rather than a key directory, and is refused rather than fetched
+  and misread.
 - `allowedAgents` / `directoryUrl` pin who you will fetch keys from.
 - `expires` is required by default; `maxAgeSeconds` caps replay of stale
   signatures.
 - **A directory outage is never a credential failure.** Unreachable, timed out,
   or non-2xx deny as `wba_directory_error` with `retryable: true` — the same
   posture this SDK takes toward registry outages.
+
+### Tested against someone else's implementation
+
+Signing and verifying with your own key proves self-consistency, not
+interoperability: a signature base that is wrong in a way your signer shares
+round-trips perfectly. So the suite also replays the Web Bot Auth test vectors
+published by the [Cloudflare Research reference
+implementation](https://github.com/cloudflareresearch/web-bot-auth), which fail
+if this SDK's reading of RFC 9421 diverges from anyone else's. They did fail,
+twice, before the reading was corrected.
+
+```bash
+npm run interop:live
+```
+
+replays the same vectors against real key directories on the public internet and
+checks that each published `kid` really is the RFC 8037 thumbprint this SDK
+computes — a mismatch there would make every signature from that signer fail.
+It stays out of `npm test` because someone else's outage is not a defect here.
+
+Only Ed25519 is verified. Web Bot Auth inherits the IANA HTTP Message Signature
+algorithm registry and the drafts permit more, but Ed25519 is what production
+signers publish, and narrowing to it keeps this dependency-free on WebCrypto.
+Anything else is refused as `wba_unsupported_alg` rather than ignored.
 
 ## Where it sits
 

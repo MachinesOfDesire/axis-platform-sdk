@@ -51,7 +51,16 @@ export const DIRECTORY_PATH = '/.well-known/http-message-signatures-directory';
 /** The signature parameter tag that marks a signature as Web Bot Auth. */
 export const WEB_BOT_AUTH_TAG = 'web-bot-auth';
 
-/** The only algorithm Web Bot Auth defines. */
+/**
+ * The one signature algorithm this module verifies.
+ *
+ * Web Bot Auth inherits the IANA HTTP Message Signature algorithm registry, so
+ * the drafts permit more than this — the reference implementation ships
+ * `rsa-pss-sha512` vectors tagged `web-bot-auth`. Ed25519 is nevertheless what
+ * production signers publish (both live directories surveyed publish OKP keys
+ * only), and narrowing to it keeps this module dependency-free on WebCrypto.
+ * Anything else is refused as `wba_unsupported_alg` rather than ignored.
+ */
 export const SUPPORTED_ALG = 'ed25519';
 
 /** Default tolerance for clock skew between signer and verifier, in seconds. */
@@ -101,11 +110,14 @@ function splitTopLevel(s, delim) {
 }
 
 /**
- * Parse a bare item: quoted string, integer, or token.
+ * Parse a bare item, keeping its type. RFC 9421 §2.1.2 requires re-serialising
+ * a selected dictionary member, and a serialiser has to know whether `x` was a
+ * quoted string or a bare token — a distinction the parsed value alone loses.
+ *
  * @param {string} raw
- * @returns {string|number|boolean}
+ * @returns {{v: string|number|boolean, t: 's'|'k'|'i'|'b'}}
  */
-function parseBareItem(raw) {
+function parseTypedItem(raw) {
   const v = raw.trim();
   if (v.startsWith('"')) {
     // Quoted string; unescape \" and \\ per RFC 8941 §3.3.3.
@@ -116,12 +128,43 @@ function parseBareItem(raw) {
       if (c === '"') break;
       out += c;
     }
-    return out;
+    return { v: out, t: 's' };
   }
-  if (/^-?\d+$/.test(v)) return Number(v);
-  if (v === '?1') return true;
-  if (v === '?0') return false;
-  return v;
+  if (/^-?\d+$/.test(v)) return { v: Number(v), t: 'i' };
+  if (v === '?1') return { v: true, t: 'b' };
+  if (v === '?0') return { v: false, t: 'b' };
+  return { v, t: 'k' };
+}
+
+/**
+ * Parse a bare item: quoted string, integer, or token.
+ * @param {string} raw
+ * @returns {string|number|boolean}
+ */
+function parseBareItem(raw) {
+  return parseTypedItem(raw).v;
+}
+
+/** Serialise one typed item back to RFC 8941 form. */
+function serializeTypedItem({ v, t }) {
+  if (t === 's') return `"${String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+  if (t === 'b') return v ? '?1' : '?0';
+  return String(v);
+}
+
+/**
+ * Parse `;a=1;b="x"` parameter tails, keeping item types.
+ * @param {string} raw
+ * @returns {Array<[string, {v: any, t: string}]>}
+ */
+function parseTypedParams(raw) {
+  const out = [];
+  for (const part of splitTopLevel(raw, ';')) {
+    const eq = part.indexOf('=');
+    if (eq === -1) { out.push([part.trim(), { v: true, t: 'b' }]); continue; }
+    out.push([part.slice(0, eq).trim(), parseTypedItem(part.slice(eq + 1))]);
+  }
+  return out;
 }
 
 /**
@@ -131,12 +174,37 @@ function parseBareItem(raw) {
  */
 function parseParams(raw) {
   const params = {};
-  for (const part of splitTopLevel(raw, ';')) {
-    const eq = part.indexOf('=');
-    if (eq === -1) { params[part.trim()] = true; continue; }
-    params[part.slice(0, eq).trim()] = parseBareItem(part.slice(eq + 1));
-  }
+  for (const [k, item] of parseTypedParams(raw)) params[k] = item.v;
   return params;
+}
+
+/**
+ * Parse a structured-field Dictionary whose members are bare items with
+ * optional parameters — the shape `Signature-Agent` uses.
+ *
+ * @param {string} header
+ * @returns {Map<string, {item: {v: any, t: string}, params: Array<[string, any]>}>}
+ */
+export function parseDictionary(header) {
+  const out = new Map();
+  for (const entry of splitTopLevel(String(header), ',')) {
+    const eq = entry.indexOf('=');
+    if (eq === -1) { out.set(entry.trim(), { item: { v: true, t: 'b' }, params: [] }); continue; }
+    const key = entry.slice(0, eq).trim();
+    const rest = entry.slice(eq + 1).trim();
+    // Split the member value from its own `;param` tail at the top level.
+    const parts = splitTopLevel(rest, ';');
+    if (!parts.length) continue;
+    out.set(key, { item: parseTypedItem(parts[0]), params: parseTypedParams(parts.slice(1).join(';')) });
+  }
+  return out;
+}
+
+/** Serialise a parsed dictionary member per RFC 8941, for the signature base. */
+function serializeMember({ item, params }) {
+  let s = serializeTypedItem(item);
+  for (const [k, p] of params) s += p.t === 'b' && p.v === true ? `;${k}` : `;${k}=${serializeTypedItem(p)}`;
+  return s;
 }
 
 /**
@@ -281,9 +349,11 @@ export function buildSignatureBase(components, signatureParamsRaw, req) {
     // An identifier may carry its own parameters, e.g. "signature-agent";key="x".
     // The line label is the identifier exactly as serialised; the lookup name is
     // the quoted portion.
-    const m = /^"([^"]*)"/.exec(identifier.trim());
+    const id = identifier.trim();
+    const m = /^"([^"]*)"/.exec(id);
     if (!m) return { ok: false, missing: identifier };
     const name = m[1].toLowerCase();
+    const idParams = parseParams(id.slice(m[0].length).replace(/^;/, ''));
     let value;
     if (name.startsWith('@')) {
       value = derivedComponent(name, req);
@@ -292,8 +362,16 @@ export function buildSignatureBase(components, signatureParamsRaw, req) {
       const raw = headerValue(req.headers, name);
       if (raw === null) return { ok: false, missing: name };
       value = String(raw).trim().replace(/\s*\r?\n\s+/g, ' ');
+      // RFC 9421 §2.1.2: `;key="k"` selects one member of a Dictionary header,
+      // and the covered value is that member re-serialised — not the whole
+      // header. Getting this wrong silently produces a wrong signature base.
+      if (idParams.key !== undefined) {
+        const member = parseDictionary(value).get(String(idParams.key));
+        if (!member) return { ok: false, missing: `${name};key="${idParams.key}"` };
+        value = serializeMember(member);
+      }
     }
-    lines.push(`${identifier.trim()}: ${value}`);
+    lines.push(`${id}: ${value}`);
   }
   lines.push(`"@signature-params": ${signatureParamsRaw}`);
   return { ok: true, base: lines.join('\n') };
@@ -422,7 +500,7 @@ export async function verifyWebBotAuth(request, opts = {}) {
   const meta = { label: entry.label, keyid: keyid || null, alg: alg || null, created: created ?? null, expires: expires ?? null };
 
   if (alg !== undefined && String(alg).toLowerCase() !== SUPPORTED_ALG) {
-    return deny(`Unsupported algorithm "${alg}"; Web Bot Auth defines only ${SUPPORTED_ALG}`, 'wba_unsupported_alg', meta);
+    return deny(`Unsupported algorithm "${alg}"; this verifier supports only ${SUPPORTED_ALG}`, 'wba_unsupported_alg', meta);
   }
   if (!keyid) return deny('Signature is missing the keyid parameter', 'wba_malformed', meta);
 
@@ -439,11 +517,22 @@ export async function verifyWebBotAuth(request, opts = {}) {
     return deny(`Signature older than the ${maxAgeSeconds}s freshness limit`, 'wba_expired', meta);
   }
 
-  // Key discovery. `Signature-Agent` is a quoted https URL naming the directory
-  // origin; a platform may pin `directoryUrl` instead and ignore it entirely.
+  // Key discovery. `Signature-Agent` names where to fetch the signer's keys; a
+  // platform may pin `directoryUrl` instead and ignore it entirely.
   const agentHeader = headerValue(headers, 'signature-agent');
-  const agent = agentHeader ? String(parseBareItem(agentHeader.trim())) : null;
+  const resolved = agentHeader ? resolveSignatureAgent(agentHeader, entry) : null;
+  const agent = resolved ? resolved.uri : null;
   meta.signature_agent = agent;
+  meta.signature_agent_type = resolved ? resolved.type : null;
+
+  if (agentHeader && !agent) {
+    return deny('Signature-Agent header could not be resolved to a URI', 'wba_malformed', meta);
+  }
+  // `cimd` points at an agent card, a different document from a key directory.
+  // Refuse it plainly rather than fetching it and misreading the result.
+  if (!directoryUrl && resolved && resolved.type !== 'directory' && resolved.type !== 'jwks_uri') {
+    return deny(`Unsupported Signature-Agent type "${resolved.type}"`, 'wba_agent_type_unsupported', meta);
+  }
 
   const source = directoryUrl || agent;
   if (!source) {
@@ -504,6 +593,53 @@ export async function verifyWebBotAuth(request, opts = {}) {
 
   if (!ok) return deny('Signature did not verify against the published key', 'wba_bad_signature', meta);
   return accept(meta);
+}
+
+/**
+ * Resolve the `Signature-Agent` header to the URI its keys are published at.
+ *
+ * The header appears in two shapes in the wild, and picking the wrong one sends
+ * key discovery to the wrong place:
+ *
+ *   Signature-Agent: "https://signer.example"                 — a bare String
+ *   Signature-Agent: agent2="https://signer.example"          — a Dictionary
+ *
+ * In the Dictionary form the member is named by the covered component's
+ * `;key="…"` parameter; absent that, by the signature's own label. Members may
+ * carry `;type=` — `directory` (default), `jwks_uri`, or `cimd`.
+ *
+ * @param {string} header raw `Signature-Agent` value
+ * @param {{label: string, components: string[]}} entry the selected signature
+ * @returns {{uri: string, type: string} | null}
+ */
+export function resolveSignatureAgent(header, entry) {
+  const raw = String(header).trim();
+  const parts = splitTopLevel(raw, ';');
+  const typed = parseTypedItem(parts[0] || raw);
+  // A bare quoted String is the whole value — no dictionary lookup to do.
+  if (typed.t === 's') {
+    const params = parseParams(parts.slice(1).join(';'));
+    return { uri: String(typed.v), type: params.type ? String(params.type) : 'directory' };
+  }
+
+  const dict = parseDictionary(raw);
+  if (!dict.size) return null;
+
+  // Which member? The covered component may name it explicitly.
+  let key = null;
+  for (const c of entry.components || []) {
+    const id = c.trim();
+    const m = /^"([^"]*)"/.exec(id);
+    if (!m || m[1].toLowerCase() !== 'signature-agent') continue;
+    const p = parseParams(id.slice(m[0].length).replace(/^;/, ''));
+    if (p.key !== undefined) key = String(p.key);
+    break;
+  }
+  const member = (key !== null && dict.get(key)) || dict.get(entry.label) || null;
+  if (!member || member.item.t !== 's') return null;
+
+  const type = member.params.find(([k]) => k === 'type');
+  return { uri: String(member.item.v), type: type ? String(type[1].v) : 'directory' };
 }
 
 function sameOrigin(a, b) {

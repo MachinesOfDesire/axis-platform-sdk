@@ -27,6 +27,8 @@ export {
   jwkThumbprint,
   parseSignatureInput,
   parseSignatureHeader,
+  parseDictionary,
+  resolveSignatureAgent,
   buildSignatureBase,
   headerValue,
   DIRECTORY_PATH,

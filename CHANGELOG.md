@@ -21,7 +21,8 @@ HTTP Message Signatures (RFC 9421) as specified by the Web Bot Auth draft.
   `both` (require both — the right default for anything that writes).
 - Helpers exported for platforms that need the pieces: `fetchKeyDirectory`,
   `jwkThumbprint`, `parseSignatureInput`, `parseSignatureHeader`,
-  `buildSignatureBase`, `headerValue`.
+  `parseDictionary`, `resolveSignatureAgent`, `buildSignatureBase`,
+  `headerValue`.
 
 Verification hardening beyond the minimum:
 
@@ -30,6 +31,17 @@ Verification hardening beyond the minimum:
 - **A present `Signature-Agent` header must itself be covered by the
   signature** — otherwise an intermediary could rewrite it and redirect key
   discovery.
+- **Both `Signature-Agent` forms are understood** — the bare String
+  (`"https://signer.example"`) and the Dictionary
+  (`agent2="https://signer.example"`), the latter selected by the covered
+  component's `;key="…"` or, failing that, by the signature's own label. A
+  member may declare `type=jwks_uri`; `type=cimd` points at an agent card rather
+  than a key directory and is refused as `wba_agent_type_unsupported` instead of
+  being fetched and misread.
+- **`;key="…"` on a covered component selects one re-serialised Dictionary
+  member** per RFC 9421 §2.1.2, not the whole header. Covering the whole header
+  builds a different signature base, and the only symptom is a valid signature
+  that will not verify.
 - **`allowedAgents` / `directoryUrl`** let a platform pin who it will fetch keys
   from, rather than trusting whatever the caller names.
 - **Freshness** via `expires` (required by default) and an optional
@@ -43,6 +55,15 @@ Verification hardening beyond the minimum:
 *software vendor* — "this really is that crawler". It carries no statement about
 who the agent acts for, what it may do, or whether that can be withdrawn. Those
 remain `verifyAgent`'s job. The two answer different questions and compose.
+
+**Interoperability is tested against an independent implementation.** The suite
+replays the Web Bot Auth test vectors published by the Cloudflare Research
+reference implementation, so it fails if this SDK's reading of RFC 9421 diverges
+from anyone else's — a round trip against our own signer cannot catch that.
+`npm run interop:live` replays the same vectors against real key directories on
+the public internet, and checks that each published `kid` really is the RFC 8037
+thumbprint this SDK computes. It is kept out of `npm test` because a third
+party's outage is not a defect here.
 
 ### Fixed
 

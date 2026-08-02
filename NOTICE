@@ -9,3 +9,16 @@ dated April 24, 2026.
 
 The "AXIS," "AXIS Protocol," "AXIS Prime," "N7," and "Kipple Labs"
 names are trademarks of Kipple Labs, Inc.
+
+---
+
+This product includes Web Bot Auth test vectors from the Cloudflare
+Research reference implementation:
+
+  https://github.com/cloudflareresearch/web-bot-auth
+  Copyright Cloudflare, Inc.
+  Licensed under the Apache License, Version 2.0.
+
+They are used unmodified except for the removal of private key
+material and of vectors for algorithms this SDK does not verify.
+See test/fixtures/README.md.
