@@ -2,7 +2,7 @@
 
 All notable changes to `axis-platform-sdk`.
 
-## [Unreleased]
+## [0.5.0] — 2026-08-02
 
 ### Added — Web Bot Auth inbound verification (`axis-platform-sdk/webbotauth`)
 

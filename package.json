@@ -1,6 +1,6 @@
 {
   "name": "axis-platform-sdk",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Platform-side SDK for the AXIS protocol. The verifier side: when an AXIS agent shows up at your platform, verify its identity + delegation + scope and decide whether to accept, scope, or boot it. Zero runtime dependencies; runs in Node 20+, Cloudflare Workers, and modern browsers.",
   "type": "module",
   "main": "src/index.js",

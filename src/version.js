@@ -8,7 +8,7 @@
  * constant. It MUST match the `version` field in package.json; test/version.test.js
  * asserts they stay in sync.
  */
-export const SDK_VERSION = '0.4.0';
+export const SDK_VERSION = '0.5.0';
 
 /** Value sent in the X-AXIS-SDK-Version header (and usable as a User-Agent). */
 export const SDK_USER_AGENT = `axis-platform-sdk/${SDK_VERSION}`;
