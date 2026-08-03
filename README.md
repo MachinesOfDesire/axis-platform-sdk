@@ -586,7 +586,8 @@ The self-host path needs no account, so we don't know who's running it (by desig
 and can't push you notices. Updates are **pull-based**:
 
 - **Versioning is semver.** Patch/minor releases are backward-compatible; anything
-  breaking is a major.
+  breaking is a major. See [docs/VERSIONING.md](docs/VERSIONING.md) for the
+  surface a 1.0 promise will cover, and what is deliberately not covered.
 - **While the SDK is pre-1.0, do NOT rely on a caret range to keep you current.**
   Under semver, `^0.5.0` allows `0.5.x` but *not* `0.6.0` — the caret pins to the
   minor for `0.x` versions. So a caret here quietly stops delivering updates,
