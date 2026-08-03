@@ -586,7 +586,14 @@ The self-host path needs no account, so we don't know who's running it (by desig
 and can't push you notices. Updates are **pull-based**:
 
 - **Versioning is semver.** Patch/minor releases are backward-compatible; anything
-  breaking is a major. Pin a caret range (`^`) and you get safe updates.
+  breaking is a major.
+- **While the SDK is pre-1.0, do NOT rely on a caret range to keep you current.**
+  Under semver, `^0.5.0` allows `0.5.x` but *not* `0.6.0` — the caret pins to the
+  minor for `0.x` versions. So a caret here quietly stops delivering updates,
+  including security fixes, the moment the minor moves. Until 1.0, either pin an
+  exact version and watch releases, or use `>=0.5.0 <1.0.0` if you accept that
+  additive minors may land automatically. Caret ranges become the right advice
+  at 1.0, when the public surface is frozen.
 - **Watch the channel:** [GitHub Releases](https://github.com/MachinesOfDesire/axis-platform-sdk/releases)
   and the [CHANGELOG](CHANGELOG.md) are the source of truth for what changed. Use
   Dependabot or Renovate to get an automatic PR when a new version ships.
